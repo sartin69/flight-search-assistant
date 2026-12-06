@@ -7,7 +7,7 @@ from typing import Optional
 
 from app.flights.currency import from_aed, supported, to_aed
 from app.flights.links import google_flights_url
-from app.flights.provider import FlightProvider
+from app.flights.provider import FlightProvider, ProviderError
 from app.models import Cabin, Flight, FlightQuery, FlightResult, TimeOfDay
 
 
@@ -63,13 +63,24 @@ def search(provider: FlightProvider, q: FlightQuery, limit: int = 3, sort: str =
     def fetch(day: date):
         return day, provider.fetch(q.origin, q.destination, day, cabin, q.max_stops, q.checked_bags or 0)
 
+    def safe_fetch(day: date):
+        try:
+            return fetch(day)
+        except ProviderError as exc:
+            return day, exc
+
     if len(days) == 1:
-        fetched = [fetch(days[0])]
+        fetched = [safe_fetch(days[0])]
     else:  # parallel, so a 7-date search still answers within WhatsApp's webhook timeout
         with ThreadPoolExecutor(max_workers=4) as pool:
-            fetched = list(pool.map(fetch, days))
+            fetched = list(pool.map(safe_fetch, days))
+    failed = [r for _, r in fetched if isinstance(r, ProviderError)]
+    if len(failed) == len(fetched):
+        raise failed[0]   # no live data at all: the caller tells the user
     hits: list[tuple[Flight, str]] = []
     for day, flights in fetched:
+        if isinstance(flights, ProviderError):
+            continue  # one date failed; the others still answer
         link = google_flights_url(q.origin, q.destination, day, cabin, currency, q.max_stops)
         hits.extend((f, link) for f in flights if matches(f, q))
     hits.sort(key=lambda h: rank_key(h[0], sort))

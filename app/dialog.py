@@ -15,7 +15,7 @@ from app.crm.base import CRM, Lead
 from app.extraction import Extractor
 from app.flights.currency import supported
 from app.flights.links import skyscanner_url
-from app.flights.provider import FlightProvider
+from app.flights.provider import FlightProvider, ProviderError
 from app.flights.search import search, time_bucket
 from app.models import FlightQuery, FlightResult, TimeOfDay
 
@@ -24,6 +24,8 @@ QUESTIONS = {
     "destination": "Where would you like to fly to?",
     "depart_date": "What date do you want to fly? (e.g. next Friday, 20 Dec)",
 }
+LIVE_DOWN = ("I couldn't reach live flight data just now, so I can't show you real options. "
+             "Please try again in a minute. I never show made-up flights.")
 BUCKETS = [TimeOfDay.morning, TimeOfDay.afternoon, TimeOfDay.evening, TimeOfDay.night]
 GREETING = ("Hi! Tell me the flight you're looking for, e.g. *Dubai to Mumbai next Friday, "
             "under 900 AED, morning, direct only*. I'll find matching options and links to book them.")
@@ -108,7 +110,10 @@ class Assistant:
         if not reply.results and s.sort == "price" and before.max_price != s.query.max_price \
                 and _is(text, r"cheap|less expensive|lower price|budget option"):
             s.query = before.model_copy(update={"max_price": before.max_price})
-            s.last_results = search(self.provider, s.query, limit=3, sort="price", today=self.today())[0]
+            try:
+                s.last_results = search(self.provider, s.query, limit=3, sort="price", today=self.today())[0]
+            except ProviderError:
+                s.last_results = []
             return Reply("That's already the cheapest option with your filters. Try *any time* or "
                          "*1 stop is fine* to see more.", results=s.last_results, query=s.query,
                          extractor=reply.extractor, provider=reply.provider)
@@ -161,7 +166,11 @@ class Assistant:
         return changed
 
     def _search(self, s: Session) -> Reply:
-        results, total = search(self.provider, s.query, limit=3, sort=s.sort, today=self.today())
+        try:
+            results, total = search(self.provider, s.query, limit=3, sort=s.sort, today=self.today())
+        except ProviderError:
+            s.last_results = []
+            return Reply(LIVE_DOWN, query=s.query, extractor=self.extractor.last_used)
         provider = getattr(self.provider, "last_used", None) or getattr(self.provider, "name", None)
         s.last_results = results
         if not results:
@@ -179,7 +188,10 @@ class Assistant:
             if getattr(q, fieldname) is None:
                 continue
             trial = q.model_copy(update={fieldname: None})
-            _, total = search(self.provider, trial, limit=1, today=self.today())
+            try:
+                _, total = search(self.provider, trial, limit=1, today=self.today())
+            except ProviderError:
+                break
             if total:
                 return (f"No flights match all of that. Dropping the {fieldname.replace('_', ' ')} filter "
                         f"gives {total} option(s). Reply *{phrase}* to see them, or change the date.")
@@ -215,8 +227,6 @@ class Assistant:
         first = results[0].flight.depart.date()
         lines += ["", f"Compare & book{f' ({first:%d %b})' if multi else ''}: {results[0].booking_url}",
                   f"Skyscanner: {skyscanner_url(q.origin, q.destination, first)}"]
-        if provider == "synthetic":
-            lines.append("_Demo data: prices are illustrative._")
         pick = "*1*" if len(results) == 1 else f"*1-{len(results)}*"
         lines.append(f"Reply {pick} to pick, or refine: *cheaper*, *evening instead*, *direct only*, *day after*.")
         return "\n".join(lines)

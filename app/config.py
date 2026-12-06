@@ -4,17 +4,16 @@ from __future__ import annotations
 import os
 
 from app.flights.provider import ChainProvider, FlightProvider
-from app.flights.synthetic import SyntheticProvider
 
 
 def build_provider(name: str | None = None) -> FlightProvider:
-    """FLIGHT_PROVIDER: auto (default) | google_flights | serpapi | synthetic.
+    """FLIGHT_PROVIDER: auto (default) | google_flights | serpapi.
 
-    auto = Google Flights page -> SerpApi (only if a key is set) -> synthetic.
+    auto = Google Flights page -> SerpApi (only if a key is set).
+    Live data only: there is no made-up fallback. If every live source fails,
+    the bot says so instead of showing flights.
     """
     name = (name or os.getenv("FLIGHT_PROVIDER", "auto")).lower()
-    if name == "synthetic":
-        return ChainProvider([SyntheticProvider()])
     from app.flights.google import GoogleFlightsProvider, SerpApiProvider
 
     if name == "google_flights":
@@ -25,6 +24,4 @@ def build_provider(name: str | None = None) -> FlightProvider:
         chain = [GoogleFlightsProvider()]
         if os.getenv("SERPAPI_API_KEY"):
             chain.append(SerpApiProvider())
-    if os.getenv("FALLBACK_TO_SYNTHETIC", "true").lower() != "false":
-        chain.append(SyntheticProvider())
     return ChainProvider(chain)

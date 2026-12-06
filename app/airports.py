@@ -1,5 +1,5 @@
 """Airport and airline gazetteer used by the offline parser, the LLM output
-validator and the synthetic dataset.
+validator and the test suite's fake flights.
 
 Coverage: every airport with an IATA code in the MIT-licensed `airportsdata`
 package (~8,000 worldwide), plus hand-curated aliases (Bombay, Calicut, ...)
@@ -42,7 +42,7 @@ CORE_AIRPORTS: dict[str, dict] = {
     "JED": {"city": "Jeddah", "country": "SA", "aliases": ["jeddah", "jed"]},
 }
 
-# Airline names are used only to label the synthetic data; schedules and
+# Airline names are used only to label the test suite's fake flights; schedules and
 # prices are generated and do not reflect the real carriers.
 AIRLINES: dict[str, dict] = {
     "EK": {"name": "Emirates", "aliases": ["emirates"], "base": "DXB", "premium": 1.35, "bag_fee": 0},

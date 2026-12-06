@@ -1,9 +1,9 @@
-"""Deterministic synthetic schedule generator.
+"""Fake flight provider for the TEST SUITE ONLY.
 
-For any (origin, destination, day, cabin) it produces the same flights every
-time, seeded from those values, so tests and the eval are reproducible and the
-demo works offline for any date. Airline names label the data only: times and
-prices are invented. `scripts/export_dataset.py` writes a CSV sample.
+The bot itself never uses this: it shows live results or says it couldn't
+reach them. Tests need flights that are the same on every run and need no
+network, so this generates deterministic made-up schedules from
+(origin, destination, day, cabin). Times and prices are invented.
 """
 from __future__ import annotations
 
@@ -38,8 +38,8 @@ def _carriers(origin: str, destination: str) -> list[str]:
     return pool or list(AIRLINES)
 
 
-class SyntheticProvider:
-    name = "synthetic"
+class FakeFlights:
+    name = "fake"
 
     def fetch(self, origin: str, destination: str, day: date, cabin: Cabin = Cabin.economy,
               max_stops: int | None = None, checked_bags: int = 0) -> list[Flight]:
