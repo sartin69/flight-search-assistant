@@ -58,3 +58,9 @@ def test_airport_codes_are_spelled_out(assistant):
     for r in reply.results:
         if r.flight.via:
             assert f"({r.flight.via.split(',')[0].strip()})" in reply.text
+
+
+def test_total_travel_time_shown(assistant):
+    reply = assistant.handle("u", "Delhi to London 20 dec")
+    assert all(f"{r.flight.duration_minutes // 60}h{r.flight.duration_minutes % 60:02d} total" in reply.text
+               for r in reply.results)
