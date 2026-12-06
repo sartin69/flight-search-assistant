@@ -94,9 +94,6 @@ def format_details(result: FlightResult, booking: Optional[BookingInfo] = None) 
         cheapest = min(booking.sellers, key=lambda s: s.price)
         lines.append(f"🏷️ Cheapest website: *{cheapest.name}, {cheapest.price:,.0f} {result.currency}*"
                      + (f"\n   {cheapest.url}" if cheapest.url else ""))
-        others = sorted((s for s in booking.sellers if s is not cheapest), key=lambda s: s.price)[:3]
-        if others:
-            lines.append("   Others: " + ", ".join(f"{s.name} {s.price:,.0f}" for s in others))
     if booking and booking.bags:
         lines.append(f"🧳 Bags on the cheapest fare: {booking.bags}")
     if booking and booking.refund:
