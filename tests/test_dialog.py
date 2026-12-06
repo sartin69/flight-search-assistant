@@ -131,3 +131,12 @@ def test_after_n_days_moves_the_searched_date(assistant):
     assert str(assistant.handle("u", "2 days earlier").query.depart_date) == "2026-12-24"
     # A new message with a route still counts from today.
     assert str(assistant.handle("u", "Dubai to Mumbai after 2 days").query.depart_date) == "2026-12-08"
+
+
+def test_misspelled_commands_still_work(assistant):
+    from app.dialog import fix_typos
+    assert fix_typos("seperate tickets") == "separate tickets"
+    assert fix_typos("cheeper") == "cheaper" and fix_typos("evning instead") == "evening instead"
+    assert fix_typos("pune to latur") == "pune to latur"      # place names are left alone
+    assistant.handle("u", "Delhi to Dublin 9 dec")
+    assert "separate tickets" in assistant.handle("u", "seperate tickets").text.lower()
