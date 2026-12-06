@@ -31,7 +31,8 @@ def test_new_route_starts_fresh(assistant):
 def test_pick_creates_lead(assistant, tmp_path):
     assistant.handle("+971500000001", "Dubai to Mumbai next Friday")
     reply = assistant.handle("+971500000001", "2")
-    assert reply.lead["crm"] == "local" and "Book it here" in reply.text
+    assert reply.lead["crm"] == "local" and "All booking options" in reply.text
+    assert "contact me" not in reply.text
     record = json.loads((tmp_path / "leads.jsonl").read_text().splitlines()[-1])
     assert record["stage"] == "option_selected" and record["phone"] == "+971500000001"
     assert "Selected:" in record["preferences"]
@@ -73,3 +74,20 @@ def test_layover_time_shown_separately(assistant):
     assert with_legs
     code, minutes = with_legs[0].flight.layovers[0]
     assert f"Layover {minutes // 60}h{minutes % 60:02d} in" in reply.text and f"({code})" in reply.text
+
+
+def test_pick_shows_flight_details(assistant):
+    from app.flights.details import BookingInfo, Seller
+    reply = assistant.handle("u", "Delhi to Dublin 9 dec, 1 stop")
+    pick = next(i for i, r in enumerate(reply.results, 1) if r.flight.layovers)
+    chosen = reply.results[pick - 1]
+    assistant.provider.booking_info = lambda f, cur: BookingInfo(
+        sellers=[Seller("EaseMyTrip", 1846, "https://example.test/emt"), Seller("British Airways", 1907)],
+        bags="1 free carry-on · 1st checked bag for a fee", price_insight="AED 1,846 is low",
+        page_url="https://www.google.com/travel/flights/booking?tfs=x")
+    text = assistant.handle("u", str(pick)).text
+    assert "Leg 1:" in text and "Leg 2:" in text and "Layover" in text and "in the air" in text
+    assert "Cheapest website: *EaseMyTrip, 1,846" in text and "1 free carry-on" in text
+    assert "is low" in text and "booking?tfs=x" in text
+    assert "fare & refund rules" in text or "check the airline's website" in text
+    assert chosen.flight.flight_number.split(" / ")[0] in text

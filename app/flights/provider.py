@@ -48,3 +48,19 @@ class ChainProvider:
             # Every live source failed: that is not the same as "no flights".
             raise ProviderError("; ".join(errors))
         return []
+
+    def booking_info(self, flight, currency: str):
+        """Booking-page details (sellers, bags, price insight) from the first
+        provider that offers them, or None."""
+        for provider in self.providers:
+            fn = getattr(provider, "booking_info", None)
+            if fn is None:
+                continue
+            try:
+                info = fn(flight, currency)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("booking info from %s failed: %s", provider.name, exc)
+                continue
+            if info is not None:
+                return info
+        return None

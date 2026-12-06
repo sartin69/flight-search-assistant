@@ -90,6 +90,7 @@ class Leg(BaseModel):
     depart: datetime
     arrive: datetime
     aircraft: Optional[str] = None
+    legroom: Optional[str] = None
 
 
 class Flight(BaseModel):
@@ -111,6 +112,10 @@ class Flight(BaseModel):
     # True when price_aed already includes the requested checked bags.
     bags_included: bool = False
     legs: list[Leg] = Field(default_factory=list)
+    # Airline code -> official baggage-policy page, as Google lists it.
+    baggage_urls: dict[str, str] = Field(default_factory=dict)
+    # Opaque Google token for this itinerary, needed to open its booking page.
+    booking_token: Optional[str] = None
 
     @property
     def layovers(self) -> list[tuple[str, int]]:
