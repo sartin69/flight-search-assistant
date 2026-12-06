@@ -1,0 +1,56 @@
+"""Apply a FlightQuery to provider results: filter, rank, attach booking links."""
+from __future__ import annotations
+
+from app.flights.currency import from_aed, to_aed
+from app.flights.links import google_flights_url
+from app.flights.provider import FlightProvider
+from app.models import Cabin, Flight, FlightQuery, FlightResult, TimeOfDay
+
+
+def time_bucket(flight: Flight) -> TimeOfDay:
+    h = flight.depart.hour
+    if 5 <= h < 12:
+        return TimeOfDay.morning
+    if 12 <= h < 17:
+        return TimeOfDay.afternoon
+    if 17 <= h < 21:
+        return TimeOfDay.evening
+    return TimeOfDay.night
+
+
+def matches(flight: Flight, q: FlightQuery) -> bool:
+    if q.max_price is not None and flight.price_aed > to_aed(q.max_price, q.currency):
+        return False
+    if q.time_of_day is not None and time_bucket(flight) != q.time_of_day:
+        return False
+    if q.max_stops is not None and flight.stops > q.max_stops:
+        return False
+    if q.airline is not None and flight.airline != q.airline:
+        return False
+    return True
+
+
+def rank_key(flight: Flight, sort: str):
+    if sort == "price":
+        return (flight.price_aed,)
+    if sort == "duration":
+        return (flight.duration_minutes, flight.price_aed)
+    if sort == "departure":
+        return (flight.depart, flight.price_aed)
+    # Default "best": price, with a small penalty per stop and per hour of travel.
+    return (flight.price_aed + flight.stops * 60 + flight.duration_minutes * 0.3,)
+
+
+def search(provider: FlightProvider, q: FlightQuery, limit: int = 3,
+           sort: str = "best") -> tuple[list[FlightResult], int]:
+    """Return (top results, total number of matches)."""
+    if q.missing():
+        raise ValueError(f"query incomplete: {q.missing()}")
+    cabin = q.cabin or Cabin.economy
+    flights = provider.fetch(q.origin, q.destination, q.depart_date, cabin, q.max_stops)
+    hits = sorted((f for f in flights if matches(f, q)), key=lambda f: rank_key(f, sort))
+    currency = q.currency or "AED"
+    link = google_flights_url(q.origin, q.destination, q.depart_date, cabin, currency, q.max_stops)
+    results = [FlightResult(flight=f, price=round(from_aed(f.price_aed, currency)), currency=currency,
+                            booking_url=link) for f in hits[:limit]]
+    return results, len(hits)

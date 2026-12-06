@@ -1,0 +1,142 @@
+{
+  "provider": "rules",
+  "set": "heldout",
+  "model": null,
+  "reference_date": "2026-12-06",
+  "n": 12,
+  "exact_match": 0.25,
+  "field_accuracy": {
+    "origin": 0.8333333333333334,
+    "destination": 0.9166666666666666,
+    "depart_date": 0.6666666666666666,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 0.8333333333333334,
+    "max_stops": 1.0,
+    "airline": 0.9166666666666666,
+    "cabin": 0.9166666666666666
+  },
+  "overall_field_accuracy": 0.8981481481481481,
+  "recall_on_stated_fields": {
+    "origin": 0.8333333333333334,
+    "destination": 0.9090909090909091,
+    "depart_date": 0.6666666666666666,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 0.3333333333333333,
+    "max_stops": 1.0,
+    "airline": null,
+    "cabin": 0.5
+  },
+  "seconds": 0.0,
+  "llm_fallbacks": null,
+  "failures": [
+    {
+      "id": 101,
+      "message": "dxb 2 bom fri mrng direct <900",
+      "wrong": {
+        "time_of_day": {
+          "expected": "morning",
+          "got": null
+        }
+      },
+      "used": "rules"
+    },
+    {
+      "id": 102,
+      "message": "bhai mumbai se dubai kal ki flight chahiye, sasti wali",
+      "wrong": {
+        "depart_date": {
+          "expected": "2026-12-07",
+          "got": null
+        }
+      },
+      "used": "rules"
+    },
+    {
+      "id": 103,
+      "message": "Dubaii to Mumbay next fri",
+      "wrong": {
+        "origin": {
+          "expected": "DXB",
+          "got": null
+        },
+        "destination": {
+          "expected": "BOM",
+          "got": null
+        }
+      },
+      "used": "rules"
+    },
+    {
+      "id": 105,
+      "message": "Abu Dhabi to Kochi around new year, under 1k AED",
+      "wrong": {
+        "depart_date": {
+          "expected": "2027-01-01",
+          "got": null
+        }
+      },
+      "used": "rules"
+    },
+    {
+      "id": 106,
+      "message": "not emirates pls, dubai-london 20 dec",
+      "wrong": {
+        "airline": {
+          "expected": null,
+          "got": "EK"
+        }
+      },
+      "used": "rules"
+    },
+    {
+      "id": 107,
+      "message": "Flight from Hyderabad to Dubai leaving before noon on the 14th",
+      "wrong": {
+        "depart_date": {
+          "expected": "2026-12-14",
+          "got": null
+        },
+        "time_of_day": {
+          "expected": "morning",
+          "got": "afternoon"
+        }
+      },
+      "used": "rules"
+    },
+    {
+      "id": 108,
+      "message": "sharjah to trivandrum tomorrow",
+      "wrong": {
+        "origin": {
+          "expected": "SHJ",
+          "got": null
+        }
+      },
+      "used": "rules"
+    },
+    {
+      "id": 111,
+      "message": "DXB-DEL 15.12 nonstop under 2,000 dirhams",
+      "wrong": {
+        "depart_date": {
+          "expected": "2026-12-15",
+          "got": null
+        }
+      },
+      "used": "rules"
+    },
+    {
+      "id": 112,
+      "message": "returning to dubai from london on jan 4th, premium eco",
+      "wrong": {
+        "cabin": {
+          "expected": "premium_economy",
+          "got": null
+        }
+      },
+      "used": "rules"
+    }
+  ]
+}

@@ -1,0 +1,103 @@
+"""Score requirement extraction against hand-labelled queries.
+
+    python -m eval.run_eval                      # offline rule parser
+    LLM_PROVIDER=groq GROQ_API_KEY=... python -m eval.run_eval --provider groq
+
+Writes eval/results/<provider>.json and refreshes eval/RESULTS.md.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from datetime import date
+from pathlib import Path
+
+from app.extraction import Extractor
+
+HERE = Path(__file__).parent
+TODAY = date(2026, 12, 6)
+FIELDS = ["origin", "destination", "depart_date", "max_price", "currency",
+          "time_of_day", "max_stops", "airline", "cabin"]
+
+
+def normalise(query) -> dict:
+    data = json.loads(query.model_dump_json())
+    if data.get("max_price") is not None:
+        data["max_price"] = float(data["max_price"])
+    return {f: data.get(f) for f in FIELDS}
+
+
+def score(provider: str, query_set: str = "queries") -> dict:
+    extractor = Extractor(provider)
+    if provider not in ("rules", "none") and extractor.llm is None:
+        raise SystemExit(f"LLM provider {provider!r} is not configured (missing key?)")
+    cases = [json.loads(l) for l in (HERE / f"{query_set}.jsonl").read_text(encoding="utf-8").splitlines() if l]
+    per_field = {f: 0 for f in FIELDS}
+    present = {f: [0, 0] for f in FIELDS}   # [correct, labelled non-null]
+    exact, rows, started = 0, [], time.time()
+    for case in cases:
+        query, unassigned = extractor.extract(case["message"], TODAY)
+        got = normalise(query)
+        exp = {f: (float(v) if f == "max_price" and v is not None else v) for f, v in case["expected"].items()}
+        wrong = [f for f in FIELDS if got[f] != exp[f]]
+        for f in FIELDS:
+            per_field[f] += f not in wrong
+            if exp[f] is not None:
+                present[f][1] += 1
+                present[f][0] += f not in wrong
+        exact += not wrong
+        rows.append({"id": case["id"], "message": case["message"], "wrong": {
+            f: {"expected": exp[f], "got": got[f]} for f in wrong}, "used": extractor.last_used})
+    n = len(cases)
+    return {
+        "provider": provider, "set": query_set, "model": getattr(extractor.llm, "model", None), "reference_date": str(TODAY),
+        "n": n, "exact_match": exact / n,
+        "field_accuracy": {f: per_field[f] / n for f in FIELDS},
+        "overall_field_accuracy": sum(per_field.values()) / (n * len(FIELDS)),
+        "recall_on_stated_fields": {f: (c / t if t else None) for f, (c, t) in present.items()},
+        "seconds": round(time.time() - started, 1),
+        "llm_fallbacks": sum(r["used"] == "rules" for r in rows) if extractor.llm else None,
+        "failures": [r for r in rows if r["wrong"]],
+    }
+
+
+def write_report() -> None:
+    results = [json.loads(p.read_text()) for p in sorted((HERE / "results").glob("*.json"))]
+    results.sort(key=lambda r: (r["set"] != "queries", r["provider"]))
+    lines = ["# Extraction accuracy", "",
+             f"Main set: {results[0]['n']} hand-labelled messages, reference date {results[0]['reference_date']} "
+             "(Sunday). A field counts as correct only if it matches the label exactly, including "
+             "null when the message does not mention it. Regenerate with `python -m eval.run_eval`.", "",
+             "The *heldout* set (12 messy messages: typos, Hinglish, negations, unknown airports) "
+             "was written after the parser and is never used to tune it.", "",
+             "| Field | " + " | ".join(f"{r['provider']}{' (' + r['model'] + ')' if r['model'] else ''} / {r['set']}"
+                                      for r in results) + " |",
+             "|---|" + "---:|" * len(results)]
+    for f in FIELDS:
+        lines.append(f"| {f} | " + " | ".join(f"{r['field_accuracy'][f]:.0%}" for r in results) + " |")
+    lines.append("| **all fields** | " + " | ".join(f"**{r['overall_field_accuracy']:.1%}**" for r in results) + " |")
+    lines.append("| **exact match (whole query)** | " + " | ".join(f"**{r['exact_match']:.0%}**" for r in results) + " |")
+    for r in results:
+        lines += ["", f"## Misses: {r['provider']} / {r['set']}", ""]
+        if not r["failures"]:
+            lines.append("None.")
+        for fail in r["failures"]:
+            detail = "; ".join(f"{f}: expected `{v['expected']}`, got `{v['got']}`" for f, v in fail["wrong"].items())
+            lines.append(f"- #{fail['id']} “{fail['message']}”: {detail}")
+    (HERE / "RESULTS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--provider", default="rules", help="rules | groq | gemini | openai | claude")
+    ap.add_argument("--set", default="queries", help="queries (40 main) | heldout (12 messy)")
+    args = ap.parse_args()
+    result = score(args.provider, args.set)
+    (HERE / "results").mkdir(exist_ok=True)
+    (HERE / "results" / f"{args.provider}-{args.set}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    write_report()
+    print(f"{args.provider}: exact match {result['exact_match']:.0%}, "
+          f"field accuracy {result['overall_field_accuracy']:.1%} on {result['n']} queries")
+    for fail in result["failures"]:
+        print(f"  #{fail['id']}: {fail['wrong']}")

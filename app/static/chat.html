@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flight Search Assistant</title>
+<style>
+  body{margin:0;font:15px/1.45 system-ui,sans-serif;background:#efeae2;display:flex;justify-content:center}
+  main{width:100%;max-width:520px;height:100vh;display:flex;flex-direction:column}
+  header{background:#075e54;color:#fff;padding:12px 16px;font-weight:600}
+  #log{flex:1;overflow-y:auto;padding:12px}
+  .m{max-width:85%;padding:8px 10px;border-radius:8px;margin:6px 0;white-space:pre-wrap;word-wrap:break-word}
+  .u{background:#d9fdd3;margin-left:auto}.b{background:#fff}
+  .meta{font-size:11px;color:#667781;margin-top:4px}
+  form{display:flex;gap:8px;padding:10px;background:#f0f2f5}
+  input{flex:1;padding:10px;border:0;border-radius:20px}button{border:0;border-radius:20px;padding:0 16px;background:#075e54;color:#fff}
+</style></head>
+<body><main><header>✈️ Flight Search Assistant (web demo)</header><div id="log"></div>
+<form id="f"><input id="t" autocomplete="off" placeholder="Dubai to Mumbai next Friday, under 900 AED, morning, direct"><button>Send</button></form></main>
+<script>
+const log=document.getElementById('log'),f=document.getElementById('f'),t=document.getElementById('t');
+const uid='web-'+Math.random().toString(36).slice(2,8);
+function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function fmt(s){return esc(s).replace(/\*(.+?)\*/g,'<b>$1</b>').replace(/_(.+?)_/g,'<i>$1</i>')
+  .replace(/(https?:\/\/\S+)/g,'<a href="$1" target="_blank" rel="noopener">link</a>')}
+function add(text,cls,meta){const d=document.createElement('div');d.className='m '+cls;d.innerHTML=fmt(text)+
+  (meta?'<div class="meta">'+esc(meta)+'</div>':'');log.appendChild(d);log.scrollTop=log.scrollHeight}
+f.onsubmit=async e=>{e.preventDefault();const msg=t.value.trim();if(!msg)return;t.value='';add(msg,'u');
+  const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,message:msg})});
+  const j=await r.json();add(j.reply,'b',[j.extractor&&('parser: '+j.extractor),j.provider&&('data: '+j.provider),j.lead&&('lead saved: '+j.lead.crm)].filter(Boolean).join(' · '))};
+add('Hi! Tell me the flight you\'re looking for.','b');
+</script></body></html>

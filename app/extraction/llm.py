@@ -1,0 +1,148 @@
+"""Optional LLM requirement extractors.
+
+- OpenAICompatExtractor: any OpenAI-compatible chat API. Presets for Groq and
+  Gemini, which both have free tiers (check current limits before relying on them).
+- ClaudeExtractor: Anthropic API with strict JSON-schema output.
+
+
+The model only turns text into fields; it never sees flight data, so it
+cannot invent flights or prices. City names are normalised to IATA codes by
+the model and validated against the gazetteer afterwards.
+"""
+from __future__ import annotations
+
+import json
+import os
+from datetime import date
+from typing import Optional
+
+from app.airports import AIRLINES, AIRPORTS
+from app.models import FlightQuery
+
+DEFAULT_MODEL = "claude-opus-5-5"
+
+_NULLABLE_STR = {"type": ["string", "null"]}
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "origin": {**_NULLABLE_STR, "description": "IATA airport code"},
+        "destination": {**_NULLABLE_STR, "description": "IATA airport code"},
+        "depart_date": {**_NULLABLE_STR, "description": "YYYY-MM-DD"},
+        "max_price": {"type": ["number", "null"]},
+        "currency": {**_NULLABLE_STR, "description": "ISO 4217 code"},
+        "time_of_day": {"type": ["string", "null"],
+                        "enum": ["morning", "afternoon", "evening", "night", None]},
+        "max_stops": {"type": ["integer", "null"]},
+        "airline": {**_NULLABLE_STR, "description": "IATA airline code"},
+        "cabin": {"type": ["string", "null"],
+                  "enum": ["economy", "premium_economy", "business", "first", None]},
+    },
+    "required": ["origin", "destination", "depart_date", "max_price", "currency",
+                 "time_of_day", "max_stops", "airline", "cabin"],
+    "additionalProperties": False,
+}
+
+SYSTEM = """You extract flight-search requirements from one customer message.
+Return only the fields the message states or clearly implies; use null for anything not mentioned.
+
+Rules:
+- Today is {today} ({weekday}). Resolve relative dates against today. "Friday" and "next Friday" both mean the first Friday after today; "this Friday" on a Friday means today. Dates like 12/1 are day/month.
+- origin/destination: IATA airport codes. Known airports: {airports}.
+- If the message names a single city with no from/to cue and the assistant was waiting for {awaiting}, put it in that field.
+- max_price: the upper budget as a number; "15k" is 15000. currency: AED, INR, USD, QAR, SAR or GBP; default AED when a budget has no currency.
+- time_of_day: morning 05-12, afternoon 12-17, evening 17-21, night 21-05 (red-eye = night).
+- max_stops: 0 for direct/non-stop, 1 for "one stop is fine", etc.
+- airline: IATA code. Known airlines: {airlines}.
+- cabin: only if the message names a cabin."""
+
+
+PRESETS = {
+    # provider: (base_url, default model, env var holding the key)
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-20b", "GROQ_API_KEY"),
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash",
+               "GEMINI_API_KEY"),
+    "openai": ("https://api.openai.com/v1", "gpt-4.1-mini", "OPENAI_API_KEY"),
+}
+
+
+def build_system_prompt(today: date, awaiting: Optional[str]) -> str:
+    return SYSTEM.format(
+        today=today.isoformat(), weekday=today.strftime("%A"),
+        airports=", ".join(f"{c} {i['city']}" for c, i in AIRPORTS.items()),
+        airlines=", ".join(f"{c} {i['name']}" for c, i in AIRLINES.items()),
+        awaiting=awaiting or "nothing in particular",
+    )
+
+
+def to_query(data: dict) -> FlightQuery:
+    """Validate model output against the gazetteer and schema."""
+    data = {k: data.get(k) for k in SCHEMA["properties"]}
+    for key in ("origin", "destination"):
+        code = (data.get(key) or "").upper()
+        data[key] = code if code in AIRPORTS else None
+    airline = (data.get("airline") or "").upper()
+    data["airline"] = airline if airline in AIRLINES else None
+    if data.get("currency"):
+        data["currency"] = str(data["currency"]).upper()
+    if data.get("max_price") is not None and data.get("currency") is None:
+        data["currency"] = "AED"
+    for key, allowed in (("time_of_day", {"morning", "afternoon", "evening", "night"}),
+                         ("cabin", {"economy", "premium_economy", "business", "first"})):
+        if data.get(key) not in allowed:
+            data[key] = None
+    return FlightQuery(**data)
+
+
+class OpenAICompatExtractor:
+    name = "llm"
+
+    def __init__(self, provider: str, model: Optional[str] = None, api_key: Optional[str] = None,
+                 base_url: Optional[str] = None):
+        import httpx
+
+        preset_url, preset_model, key_env = PRESETS.get(provider, (None, None, "LLM_API_KEY"))
+        self.base_url = (base_url or os.getenv("LLM_BASE_URL") or preset_url or "").rstrip("/")
+        self.model = model or os.getenv("LLM_MODEL") or preset_model
+        self.api_key = api_key or os.getenv(key_env) or os.getenv("LLM_API_KEY")
+        if not (self.base_url and self.model and self.api_key):
+            raise RuntimeError(f"missing base URL, model or API key for provider {provider!r}")
+        self.http = httpx.Client(timeout=30, headers={"Authorization": f"Bearer {self.api_key}"})
+
+    def extract(self, message: str, today: date, awaiting: Optional[str] = None) -> FlightQuery:
+        system = build_system_prompt(today, awaiting) + (
+            "\nRespond with a single JSON object with exactly these keys: "
+            + ", ".join(SCHEMA["required"]) + ".")
+        resp = self.http.post(f"{self.base_url}/chat/completions", json={
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": message}],
+            "response_format": {"type": "json_object"},
+        })
+        resp.raise_for_status()
+        content = resp.json()["choices"][0]["message"]["content"]
+        return to_query(json.loads(content))
+
+
+class ClaudeExtractor:
+    name = "llm"
+
+    def __init__(self, model: Optional[str] = None, api_key: Optional[str] = None):
+        import anthropic  # imported lazily so the offline mode needs no SDK
+
+        self.model = model or os.getenv("LLM_MODEL", DEFAULT_MODEL)
+        self.client = anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
+
+    def extract(self, message: str, today: date, awaiting: Optional[str] = None) -> FlightQuery:
+        system = build_system_prompt(today, awaiting)
+        response = self.client.beta.messages.create(
+            model=self.model,
+            max_tokens=1024,
+            system=system,
+            messages=[{"role": "user", "content": message}],
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+        if response.stop_reason in ("refusal", "max_tokens"):
+            raise RuntimeError(f"LLM stopped with {response.stop_reason}")
+        text = next(b.text for b in response.content if b.type == "text")
+        return to_query(json.loads(text))

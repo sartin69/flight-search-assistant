@@ -1,0 +1,137 @@
+# WhatsApp Flight Search Assistant
+
+Type the flight you want in plain English on WhatsApp, for example *"Dubai to Mumbai next Friday, under 900 AED, morning, direct only"*. The assistant pulls out your requirements, searches flights, applies your filters and replies with the best matches plus links to book them on Google Flights or Skyscanner. You can refine with messages like *"cheaper"*, *"evening instead"* or *"day after"*. When you pick an option or ask to be contacted, it saves a lead in a CRM.
+
+> **Scope:** this is a **search and filtering assistant**. It does not take payments or book tickets. Every result links to a real booking site.
+
+## How it works
+
+```mermaid
+flowchart LR
+    U[Customer on WhatsApp] -->|message| T[Twilio sandbox]
+    T -->|webhook POST| API[FastAPI /webhook/twilio]
+    W[Web chat demo /] --> API2[FastAPI /chat]
+    API --> D[Dialog manager<br/>session state, follow-ups,<br/>refinements]
+    API2 --> D
+    D --> X{Extractor}
+    X -->|default, free| R[Rule parser<br/>regex + gazetteer]
+    X -->|optional| L[LLM: Groq / Gemini / Claude<br/>JSON output, validated]
+    L -. on error .-> R
+    D --> S[Search: filter + rank]
+    S --> P{Provider chain}
+    P --> G[Google Flights page<br/>fast-flights]
+    P --> SA[SerpApi<br/>optional key]
+    P --> SY[Synthetic data<br/>offline fallback]
+    S --> K[Deep links<br/>Google Flights / Skyscanner]
+    D -->|pick / contact me| C{CRM}
+    C --> HS[HubSpot contact + deal]
+    C --> LF[Local leads.jsonl]
+```
+
+1. **Extract.** The message becomes a `FlightQuery` with origin, destination, date, budget and currency, time of day, stops, airline and cabin. The default extractor is an offline rule parser that needs no key and no cost. An LLM extractor can be switched on, and the rule parser takes over whenever the LLM call fails.
+2. **Ask.** If origin, destination or date is missing, the bot asks one follow-up question at a time.
+3. **Search.** The provider chain tries live Google Flights results first, then SerpApi if you've configured a key, then synthetic data. Filters and ranking are the same whichever source answers.
+4. **Reply and refine.** The bot sends the top 3 matches and accepts follow-ups: *cheaper*, *faster*, *evening instead*, *earlier/later*, *any time*, *direct only*, *1 stop is fine*, *day after/before*, *any airline*, or a new route. If nothing matches, it says which filter to drop.
+5. **Capture.** Replying `1`-`3` or *contact me* creates a HubSpot contact and a deal with the preferences attached, or a local JSON line if HubSpot isn't set up.
+
+## Results
+
+Extraction accuracy is measured on 40 hand-labelled messages, plus a 12-message **held-out** set of messy input: typos, Hinglish, negations and airports the parser doesn't know. The held-out set was written after the parser and is never used to tune it. Full table and every miss: [eval/RESULTS.md](eval/RESULTS.md).
+
+| Extractor | Main set (40): field accuracy | Main set: whole query exact | Held-out (12): field accuracy | Held-out: whole query exact |
+|---|---:|---:|---:|---:|
+| Rule parser (offline) | 99.4% | 95% | 89.8% | 25% |
+| LLM | run `python -m eval.run_eval --provider groq` | | | |
+
+What this shows: the rule parser is reliable on well-formed requests but fragile on real chat language. That gap is why the LLM path exists, and the eval lets you measure it instead of assuming it.
+
+Caveat: the same person wrote the parser and the main labels, so the main-set score is optimistic. The held-out set is the more honest number.
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+cp .env.example .env            # optional: everything works without editing it
+uvicorn app.main:app --reload
+```
+
+Open http://localhost:8000 for a WhatsApp-style web chat, or http://localhost:8000/docs for the API.
+
+```bash
+pytest -q                                   # 22 tests, offline
+python -m eval.run_eval                     # main set, rule parser
+python -m eval.run_eval --set heldout       # held-out set
+```
+
+The tests and the eval always use synthetic data and the offline parser, so they need no network and give the same results every run.
+
+## Configuration
+
+All settings are environment variables. See [.env.example](.env.example).
+
+### Flight data (`FLIGHT_PROVIDER`)
+
+| Value | What it does | Cost / caveats |
+|---|---|---|
+| `auto` (default) | Google Flights → SerpApi (if key) → synthetic | |
+| `google_flights` | Reads the public Google Flights results page with [fast-flights](https://pypi.org/project/fast-flights/) | Free, no key. **Automated access is against Google's Terms of Service.** Keep it to light personal or demo use. The provider caches results for 15 minutes and sends at most one request every 3 seconds. It can break when Google changes the page. |
+| `serpapi` | Google Flights results through [SerpApi](https://serpapi.com/pricing) | Free plan: 250 searches/month. The cleaner option if you share the bot. |
+| `synthetic` | Generated schedules for 15 Gulf, India and London airports | Offline and reproducible. Airline names are labels only, and **times and prices are invented.** Replies say *"Demo data"*. |
+
+Why not an official flight API? Amadeus closed its free self-service APIs in 2026. Duffel's free test mode only returns a fictional airline. Kaggle flight datasets cover Indian domestic routes without dates, so they can't answer "Dubai to Mumbai next Friday". Skyscanner and Kayak are deliberately not scraped because of their bot protection and terms. They appear only as links.
+
+### Requirement extraction (`LLM_PROVIDER`)
+
+| Value | Notes |
+|---|---|
+| `none` (default) | Offline rule parser. Free and instant. |
+| `groq` | OpenAI-compatible, free tier with no card ([console.groq.com](https://console.groq.com)). Set `GROQ_API_KEY`. Default model `openai/gpt-oss-20b`. |
+| `gemini` | Free tier through Google AI Studio. Set `GEMINI_API_KEY`. Default model `gemini-2.5-flash`. |
+| `claude` | Anthropic API with strict JSON-schema output. Set `ANTHROPIC_API_KEY`. |
+| `openai` / custom | Any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). |
+
+Free-tier limits change often, so check the provider's console. The LLM only turns text into fields. It never sees flight data, so it can't invent flights or prices, and its output is checked against the airport and airline lists before use.
+
+### WhatsApp (Twilio sandbox)
+
+1. Create a free Twilio account, then go to **Messaging → Try it out → Send a WhatsApp message** and join the sandbox from your phone (`join <code>`).
+2. Expose your local server, for example `ngrok http 8000` or `cloudflared tunnel --url http://localhost:8000`.
+3. In the sandbox settings, set **When a message comes in** to `https://<tunnel>/webhook/twilio` (POST).
+4. Optional: set `TWILIO_AUTH_TOKEN` and `PUBLIC_WEBHOOK_URL` to reject requests that don't come from Twilio.
+
+Limits: the sandbox is for testing. Each phone must join first, and joins expire after 3 days. The bot only replies inside the 24-hour window that the customer's message opens, so it never needs approved templates. Meta's WhatsApp Cloud API would also work, but it needs a Meta business app and webhook verification.
+
+### CRM (HubSpot)
+
+Without `HUBSPOT_TOKEN`, leads are written to `data/leads.jsonl`. To use HubSpot:
+
+1. Sign up for the free [HubSpot CRM](https://www.hubspot.com/products/crm).
+2. Go to **Settings → Integrations → Private Apps → Create**, with scopes `crm.objects.contacts.read/write`, `crm.objects.deals.read/write` and `crm.schemas.deals.write`. Copy the token into `HUBSPOT_TOKEN`.
+3. Run `python scripts/setup_hubspot_pipeline.py`. It creates a **Flight Leads** pipeline (New enquiry → Option selected → Contact requested → Booked externally / Lost) and prints the IDs to put in `.env`.
+
+Each lead is a contact, found or created by WhatsApp number, plus a deal in that pipeline. The deal's description holds the route, date, budget, filters and the selected flight link.
+
+## Project layout
+
+```
+app/
+  main.py               FastAPI: /webhook/twilio, /chat, /extract, /search, web chat
+  dialog.py             conversation state, follow-ups, refinements, lead capture
+  extraction/rules.py   offline parser
+  extraction/llm.py     Groq / Gemini / OpenAI-compatible and Claude extractors
+  flights/google.py     Google Flights (fast-flights) and SerpApi providers
+  flights/synthetic.py  deterministic synthetic schedules
+  flights/search.py     filtering, ranking, currency conversion, links
+  crm/                  local JSONL and HubSpot lead capture
+eval/                   labelled queries, runner, RESULTS.md
+scripts/                HubSpot pipeline setup, synthetic CSV export
+tests/                  pytest suite (offline)
+```
+
+## Limitations
+
+- Currency conversion uses fixed demo rates.
+- Searches are one-way for one adult. Return trips and passenger counts aren't parsed yet.
+- Sessions are kept in memory, so run a single worker or move them to Redis.
+- Only the 15 airports in `app/airports.py` are recognised by name. An LLM extractor still can't use other airports until they're added there.
