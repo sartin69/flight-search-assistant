@@ -87,7 +87,7 @@ Why not an official flight API? Amadeus closed its free self-service APIs in 202
 |---|---|
 | `none` (default) | Offline rule parser. Free and instant. |
 | `groq` | OpenAI-compatible, free tier with no card ([console.groq.com](https://console.groq.com)). Set `GROQ_API_KEY`. Default model `openai/gpt-oss-20b`. |
-| `gemini` | Free tier through Google AI Studio. Set `GEMINI_API_KEY`. Default model `gemini-3.8-flash`. |
+| `gemini` | Free tier through Google AI Studio. Set `GEMINI_API_KEY`. Default model `gemini-3.5-flash` (3.8 Flash was overloaded and slow on the free tier in Dec 2026). |
 | `claude` | Anthropic API with strict JSON-schema output. Set `ANTHROPIC_API_KEY`. |
 | `openai` / custom | Any OpenAI-compatible endpoint (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). |
 
