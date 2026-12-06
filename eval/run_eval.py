@@ -13,7 +13,10 @@ import time
 from datetime import date
 from pathlib import Path
 
+from app.env import load_dotenv
 from app.extraction import Extractor
+
+load_dotenv()
 
 HERE = Path(__file__).parent
 TODAY = date(2026, 12, 6)
@@ -28,7 +31,7 @@ def normalise(query) -> dict:
     return {f: data.get(f) for f in FIELDS}
 
 
-def score(provider: str, query_set: str = "queries") -> dict:
+def score(provider: str, query_set: str = "queries", delay: float = 0.0) -> dict:
     extractor = Extractor(provider)
     if provider not in ("rules", "none") and extractor.llm is None:
         raise SystemExit(f"LLM provider {provider!r} is not configured (missing key?)")
@@ -37,6 +40,8 @@ def score(provider: str, query_set: str = "queries") -> dict:
     present = {f: [0, 0] for f in FIELDS}   # [correct, labelled non-null]
     exact, rows, started = 0, [], time.time()
     for case in cases:
+        if delay and extractor.llm:
+            time.sleep(delay)  # stay under free-tier requests-per-minute limits
         query, unassigned = extractor.extract(case["message"], TODAY)
         got = normalise(query)
         exp = {f: (float(v) if f == "max_price" and v is not None else v) for f, v in case["expected"].items()}
@@ -92,8 +97,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--provider", default="rules", help="rules | groq | gemini | openai | claude")
     ap.add_argument("--set", default="queries", help="queries (40 main) | heldout (12 messy)")
+    ap.add_argument("--delay", type=float, default=None,
+                    help="seconds between LLM calls (default 7 for LLMs, to fit 10 requests/minute)")
     args = ap.parse_args()
-    result = score(args.provider, args.set)
+    delay = args.delay if args.delay is not None else (0 if args.provider in ("rules", "none") else 7)
+    result = score(args.provider, args.set, delay)
     (HERE / "results").mkdir(exist_ok=True)
     (HERE / "results" / f"{args.provider}-{args.set}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
     write_report()
