@@ -43,6 +43,7 @@ class BookingInfo:
     price_insight: Optional[str] = None   # e.g. "AED 1,846 is low, usually AED 1,900–3,600"
     page_url: Optional[str] = None        # the page listing every seller
     refund: Optional[str] = None          # e.g. "No refunds", when the seller states it
+    sellers_seen: Optional[int] = None    # how many websites the lookup could see
 
 
 def _hm(minutes: int) -> str:
@@ -92,8 +93,10 @@ def format_details(result: FlightResult, booking: Optional[BookingInfo] = None) 
         lines.append(f"📊 {booking.price_insight}")
     if booking and booking.sellers:
         cheapest = min(booking.sellers, key=lambda s: s.price)
-        lines.append(f"🏷️ Cheapest website: *{cheapest.name}, {cheapest.price:,.0f} {result.currency}*"
-                     + (f"\n   {cheapest.url}" if cheapest.url else ""))
+        seen = f" (of {booking.sellers_seen} sites Google showed me)" if booking.sellers_seen else ""
+        lines.append(f"🏷️ Cheapest website{seen}: *{cheapest.name}, {cheapest.price:,.0f} {result.currency}*"
+                     + (f"\n   Book: {cheapest.url}" if cheapest.url else
+                        "\n   Book it from the Google link below."))
     if booking and booking.bags:
         lines.append(f"🧳 Bags on the cheapest fare: {booking.bags}")
     if booking and booking.refund:

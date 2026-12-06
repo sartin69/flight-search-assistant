@@ -25,46 +25,63 @@ from app.flights.links import google_booking_url
 
 log = logging.getLogger(__name__)
 
-# Reads every "Book with <site>" row: its name, the first price in the row
-# (in the page currency) and whether Google tags it as the airline.
+# Reads every seller row. Google labels each Continue button
+# "Continue to book with <site> for <amount> <currency words> ...", which is the
+# most stable thing on the page. Rows without their own Continue (an airline row
+# that expands into fares) are read from the row's name and price elements.
 _READ_ROWS = r"""
 () => {
   const rows = [];
-  const labels = [...document.querySelectorAll('*')].filter(e =>
-      e.childElementCount === 0 && /^Book with /.test((e.textContent || '').trim()));
-  for (const label of labels) {
-    let row = label;
-    for (let i = 0; i < 8 && row; i++) {
-      row = row.parentElement;
-      if (row && [...row.querySelectorAll('button, a, [role=button]')].some(b => /Continue/.test(b.textContent || ''))) break;
-    }
-    if (!row) continue;
-    const price = (row.innerText.match(/(?:AED|INR|USD|EUR|GBP|SAR|QAR|OMR|KWD|BHD|₹|\$|€|£)\s?([\d,]+)/) || [])[1];
-    if (!price) continue;
-    rows.push({name: label.textContent.trim().replace(/^Book with /, ''),
-               price: Number(price.replace(/,/g, '')),
-               airline: /\bAirline\b/.test(row.innerText)});
+  const seen = new Set();
+  const buttons = [...document.querySelectorAll('button[aria-label^="Continue to book with"]')];
+  buttons.forEach((btn, i) => {
+    const m = btn.getAttribute('aria-label').match(/^Continue to book with (.+?) for ([\d,.]+) /);
+    if (!m) return;
+    const name = m[1].trim();
+    rows.push({name, price: Number(m[2].replace(/,/g, '')), button: i, airline: false});
+    seen.add(name);
+  });
+  for (const label of document.querySelectorAll('.ogfYpf')) {
+    const text = (label.childNodes[0] && label.childNodes[0].textContent || label.textContent || '').trim();
+    if (!/^Book with /.test(text)) continue;
+    const name = text.replace(/^Book with /, '').replace(/Airline$/, '').trim();
+    const row = label.closest('.GQfMl') || label.parentElement;
+    const priceEl = row && row.querySelector('span[aria-label][role="text"]');
+    const num = priceEl && (priceEl.getAttribute('aria-label').match(/([\d,.]+)/) || [])[1];
+    const isAirline = /Airline/.test(label.textContent || '');
+    const known = rows.find(r => r.name === name);
+    if (known) { known.airline = known.airline || isAirline; continue; }
+    if (!num) continue;
+    rows.push({name, price: Number(num.replace(/,/g, '')), button: null, airline: isAirline});
   }
   return rows;
 }
 """
 
-_CLICK_ROW = r"""
-(index) => {
-  const labels = [...document.querySelectorAll('*')].filter(e =>
-      e.childElementCount === 0 && /^Book with /.test((e.textContent || '').trim()));
-  let row = labels[index];
-  for (let i = 0; i < 8 && row; i++) {
-    row = row.parentElement;
-    const btn = row && [...row.querySelectorAll('button, a, [role=button]')].find(b => /Continue/.test(b.textContent || ''));
-    if (btn) { btn.click(); return true; }
-  }
-  return false;
-}
+_CLICK = r"""
+(i) => { const b = document.querySelectorAll('button[aria-label^="Continue to book with"]')[i];
+         if (!b) return false; b.click(); return true; }
 """
 
 _BLOCKED = re.compile(r"unusual traffic|not a robot|captcha|consent\.google|Before you continue", re.I)
 _lock = threading.Lock()   # one hidden browser at a time keeps memory and Google traffic low
+
+
+def _seller_link(page, button_index: int, timeout_s: float) -> Optional[str]:
+    """Click Continue and return the seller's own deep link. Google's popup first
+    POSTs a click token to /travel/clk/f and then redirects to the seller; the
+    clk URL alone is a 404, so we wait for the first non-Google address."""
+    try:
+        with page.context.expect_page(timeout=timeout_s * 1000) as popup_info:
+            page.evaluate(_CLICK, button_index)
+        popup = popup_info.value
+        popup.wait_for_url(lambda u: "google." not in u.split("/")[2] and "/travel/clk" not in u, wait_until="commit",
+                           timeout=timeout_s * 1000)
+        link = popup.url
+        popup.close()
+        return link
+    except Exception:  # noqa: BLE001 - no usable link: the reply keeps the comparison link
+        return None
 
 
 def enabled() -> bool:
@@ -100,17 +117,10 @@ def find_cheapest_site(flight, currency: str = "AED", timeout_s: float = 20,
             rows = page.evaluate(_READ_ROWS)
             if not rows:
                 return None
-            sellers = [Seller(name=r["name"], price=float(r["price"]), is_airline=bool(r["airline"])) for r in rows]
-            best_i = min(range(len(sellers)), key=lambda i: sellers[i].price)
-            try:
-                with page.context.expect_page(timeout=timeout_s * 1000) as popup:
-                    page.evaluate(_CLICK_ROW, best_i)
-                new = popup.value
-                new.wait_for_load_state("domcontentloaded", timeout=timeout_s * 1000)
-                sellers[best_i].url = new.url
-            except Exception:  # noqa: BLE001 - some sellers open in the same tab
-                if page.url != url:
-                    sellers[best_i].url = page.url
-            return BookingInfo(sellers=[sellers[best_i]], page_url=url)
+            best = min(rows, key=lambda r: r["price"])
+            seller = Seller(name=best["name"], price=float(best["price"]), is_airline=bool(best["airline"]))
+            if best["button"] is not None:
+                seller.url = _seller_link(page, best["button"], timeout_s)
+            return BookingInfo(sellers=[seller], page_url=url, sellers_seen=len(rows))
         finally:
             browser.close()

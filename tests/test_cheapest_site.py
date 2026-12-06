@@ -20,7 +20,7 @@ def page_url():
     server.shutdown()
 
 
-def test_picks_cheapest_row_and_its_link(page_url, monkeypatch):
+def test_picks_cheapest_row_and_follows_redirect_to_seller(page_url, monkeypatch):
     if os.path.exists("/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"):
         monkeypatch.setenv("CHROMIUM_PATH", "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome")
     from app.flights.cheapest_site import find_cheapest_site
@@ -29,5 +29,23 @@ def test_picks_cheapest_row_and_its_link(page_url, monkeypatch):
     except Exception as exc:  # noqa: BLE001
         pytest.skip(f"no usable Chromium here: {exc}")
     seller = info.sellers[0]
-    assert (seller.name, seller.price) == ("MakeMyTrip", 1882)
-    assert seller.url.endswith("/seller/mmt")
+    assert (seller.name, seller.price) == ("wego", 1992) and info.sellers_seen == 3
+    # The link is the seller's address after the redirect, not the intermediate page.
+    assert seller.url == page_url.rsplit("/", 1)[0] + "/seller/wego-deal"
+
+
+def test_airline_row_without_continue_counts(page_url, monkeypatch, tmp_path):
+    """An airline row that only expands into fares is still compared on price."""
+    if os.path.exists("/opt/pw-browsers/chromium-1243/chrome-linux64/chrome"):
+        monkeypatch.setenv("CHROMIUM_PATH", "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome")
+    from app.flights import cheapest_site
+    html = (Path(__file__).parent / "fixtures" / "booking_page.html").read_text()
+    cheap_airline = html.replace('aria-label="2320 UAE dirhams"', 'aria-label="1500 UAE dirhams"')
+    (Path(__file__).parent / "fixtures" / "booking_page_airline.html").write_text(cheap_airline)
+    try:
+        info = cheapest_site.find_cheapest_site(None, url=page_url.replace("booking_page", "booking_page_airline"),
+                                                timeout_s=10)
+    finally:
+        (Path(__file__).parent / "fixtures" / "booking_page_airline.html").unlink()
+    seller = info.sellers[0]
+    assert (seller.name, seller.price, seller.is_airline, seller.url) == ("Lufthansa", 1500, True, None)
