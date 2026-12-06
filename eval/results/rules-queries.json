@@ -4,29 +4,35 @@
   "model": null,
   "reference_date": "2026-12-06",
   "n": 40,
-  "exact_match": 0.95,
+  "exact_match": 0.975,
   "field_accuracy": {
     "origin": 1.0,
     "destination": 1.0,
-    "depart_date": 0.95,
+    "depart_date": 0.975,
     "max_price": 1.0,
     "currency": 1.0,
     "time_of_day": 1.0,
     "max_stops": 1.0,
     "airline": 1.0,
-    "cabin": 1.0
+    "cabin": 1.0,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 1.0
   },
-  "overall_field_accuracy": 0.9944444444444445,
+  "overall_field_accuracy": 0.9979166666666667,
   "recall_on_stated_fields": {
     "origin": 1.0,
     "destination": 1.0,
-    "depart_date": 0.9487179487179487,
+    "depart_date": 0.9743589743589743,
     "max_price": 1.0,
     "currency": 1.0,
     "time_of_day": 1.0,
     "max_stops": 1.0,
     "airline": 1.0,
-    "cabin": 1.0
+    "cabin": 1.0,
+    "checked_bags": null,
+    "flex_days": null,
+    "alt_dates": null
   },
   "seconds": 0.1,
   "llm_errors_excluded": null,
@@ -38,17 +44,6 @@
         "depart_date": {
           "expected": "2026-12-25",
           "got": null
-        }
-      },
-      "used": "rules"
-    },
-    {
-      "id": 39,
-      "message": "Flight from Doha to Delhi on Friday the 18th, late evening",
-      "wrong": {
-        "depart_date": {
-          "expected": "2026-12-18",
-          "got": "2026-12-11"
         }
       },
       "used": "rules"

@@ -1,0 +1,57 @@
+{
+  "provider": "rules",
+  "set": "fresh",
+  "model": null,
+  "reference_date": "2026-12-06",
+  "n": 12,
+  "exact_match": 0.9166666666666666,
+  "field_accuracy": {
+    "origin": 0.9166666666666666,
+    "destination": 0.9166666666666666,
+    "depart_date": 1.0,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": 1.0,
+    "cabin": 1.0,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 1.0
+  },
+  "overall_field_accuracy": 0.9861111111111112,
+  "recall_on_stated_fields": {
+    "origin": 0.9166666666666666,
+    "destination": 0.9166666666666666,
+    "depart_date": 1.0,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": null,
+    "cabin": 1.0,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 1.0
+  },
+  "seconds": 0.1,
+  "llm_errors_excluded": null,
+  "failures": [
+    {
+      "id": 209,
+      "message": "Riyadh to Mumbay on the 23rd, cheapest, 2 checked bags",
+      "wrong": {
+        "origin": {
+          "expected": "RUH",
+          "got": null
+        },
+        "destination": {
+          "expected": "BOM",
+          "got": null
+        }
+      },
+      "used": "rules"
+    }
+  ],
+  "errors": []
+}

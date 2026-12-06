@@ -16,6 +16,20 @@ from app.models import FlightQuery
 log = logging.getLogger(__name__)
 
 
+def apply_overrides(llm_query: FlightQuery, rule_result: rules.RuleExtraction) -> FlightQuery:
+    """Best of both: on wording the rules read unambiguously (a written date
+    like 12/1, a date list or range, +/- N days, a named cabin, a currency
+    symbol or code, a bag count) the rule value replaces the LLM's.
+    Everything else (cities, vague phrasing) stays with the LLM."""
+    if not rule_result.explicit:
+        return llm_query
+    data = llm_query.model_dump()
+    rule_data = rule_result.query.model_dump()
+    for key in rule_result.explicit:
+        data[key] = rule_data[key]
+    return FlightQuery(**data)
+
+
 class Extractor:
     def __init__(self, provider: Optional[str] = None):
         self.provider = (provider if provider is not None else os.getenv("LLM_PROVIDER", "none")).lower()
@@ -37,7 +51,7 @@ class Extractor:
             try:
                 query = self.llm.extract(message, today, awaiting)
                 self.last_used = "llm"
-                return query, []
+                return apply_overrides(query, rule_result), []
             except Exception as exc:  # noqa: BLE001 - network, quota, parse errors
                 log.warning("LLM extraction failed, falling back to rules: %s", exc)
         self.last_used = "rules"

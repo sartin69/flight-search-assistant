@@ -1,6 +1,10 @@
 """Apply a FlightQuery to provider results: filter, rank, attach booking links."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from typing import Optional
+
 from app.flights.currency import from_aed, supported, to_aed
 from app.flights.links import google_flights_url
 from app.flights.provider import FlightProvider
@@ -43,18 +47,32 @@ def rank_key(flight: Flight, sort: str):
     return (flight.price_aed + flight.stops * 60 + flight.duration_minutes * 0.3,)
 
 
-def search(provider: FlightProvider, q: FlightQuery, limit: int = 3,
-           sort: str = "best") -> tuple[list[FlightResult], int]:
-    """Return (top results, total number of matches)."""
+def search(provider: FlightProvider, q: FlightQuery, limit: int = 3, sort: str = "best",
+           today: Optional[date] = None) -> tuple[list[FlightResult], int]:
+    """Return (top results across every requested date, total number of matches).
+
+    Flexible dates ("12 jan +/- 2 days", "12, 14 or 16 jan") fetch each date
+    (at most FlightQuery.MAX_DATES) and rank all flights together; each result
+    links to the search for its own date."""
     if q.missing():
         raise ValueError(f"query incomplete: {q.missing()}")
     cabin = q.cabin or Cabin.economy
-    flights = provider.fetch(q.origin, q.destination, q.depart_date, cabin, q.max_stops,
-                             q.checked_bags or 0)
-    hits = sorted((f for f in flights if matches(f, q)), key=lambda f: rank_key(f, sort))
-    currency = q.currency if supported(q.currency) else "AED"
-    currency = currency or "AED"
-    link = google_flights_url(q.origin, q.destination, q.depart_date, cabin, currency, q.max_stops)
+    currency = (q.currency if supported(q.currency) else "AED") or "AED"
+    days = q.dates(today) or [q.depart_date]
+
+    def fetch(day: date):
+        return day, provider.fetch(q.origin, q.destination, day, cabin, q.max_stops, q.checked_bags or 0)
+
+    if len(days) == 1:
+        fetched = [fetch(days[0])]
+    else:  # parallel, so a 7-date search still answers within WhatsApp's webhook timeout
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            fetched = list(pool.map(fetch, days))
+    hits: list[tuple[Flight, str]] = []
+    for day, flights in fetched:
+        link = google_flights_url(q.origin, q.destination, day, cabin, currency, q.max_stops)
+        hits.extend((f, link) for f in flights if matches(f, q))
+    hits.sort(key=lambda h: rank_key(h[0], sort))
     results = [FlightResult(flight=f, price=round(from_aed(f.price_aed, currency)), currency=currency,
-                            booking_url=link) for f in hits[:limit]]
+                            booking_url=link) for f, link in hits[:limit]]
     return results, len(hits)

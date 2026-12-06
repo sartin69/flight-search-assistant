@@ -1,7 +1,8 @@
 """Score requirement extraction against hand-labelled queries.
 
     python -m eval.run_eval                      # offline rule parser
-    LLM_PROVIDER=groq GROQ_API_KEY=... python -m eval.run_eval --provider groq
+    python -m eval.run_eval --provider gemini --set fresh   # LLM + rule overrides (what the bot runs)
+    python -m eval.run_eval --provider gemini --set fresh --no-overrides   # LLM alone, from cache
 
 Writes eval/results/<provider>.json and refreshes eval/RESULTS.md.
 """
@@ -14,7 +15,7 @@ from datetime import date
 from pathlib import Path
 
 from app.env import load_dotenv
-from app.extraction import Extractor
+from app.extraction import Extractor, apply_overrides, rules
 from app.models import FlightQuery
 
 load_dotenv()
@@ -22,7 +23,7 @@ load_dotenv()
 HERE = Path(__file__).parent
 TODAY = date(2026, 12, 6)
 FIELDS = ["origin", "destination", "depart_date", "max_price", "currency",
-          "time_of_day", "max_stops", "airline", "cabin"]
+          "time_of_day", "max_stops", "airline", "cabin", "checked_bags", "flex_days", "alt_dates"]
 
 
 def normalise(query) -> dict:
@@ -32,7 +33,7 @@ def normalise(query) -> dict:
     return {f: data.get(f) for f in FIELDS}
 
 
-def score(provider: str, query_set: str = "queries", delay: float = 0.0) -> dict:
+def score(provider: str, query_set: str = "queries", delay: float = 0.0, overrides: bool = True) -> dict:
     extractor = Extractor(provider)
     if provider not in ("rules", "none") and extractor.llm is None:
         raise SystemExit(f"LLM provider {provider!r} is not configured (missing key?)")
@@ -64,11 +65,17 @@ def score(provider: str, query_set: str = "queries", delay: float = 0.0) -> dict
         else:
             query, _ = extractor.extract(case["message"], TODAY)
             used = "rules"
+        if query is not None and used == "llm" and overrides:
+            # What the bot actually uses: the LLM answer with rule overrides on unambiguous wording.
+            query = apply_overrides(query, rules.extract(case["message"], TODAY))
         if query is None:  # LLM never answered: report separately, don't score rules output as LLM
             rows.append({"id": case["id"], "message": case["message"], "wrong": {}, "used": "error"})
             continue
         got = normalise(query)
-        exp = {f: (float(v) if f == "max_price" and v is not None else v) for f, v in case["expected"].items()}
+        # Labels written before a field existed leave it out: that means "not mentioned" (null).
+        exp = {f: case["expected"].get(f) for f in FIELDS}
+        if exp["max_price"] is not None:
+            exp["max_price"] = float(exp["max_price"])
         wrong = [f for f in FIELDS if got[f] != exp[f]]
         for f in FIELDS:
             per_field[f] += f not in wrong
@@ -80,7 +87,7 @@ def score(provider: str, query_set: str = "queries", delay: float = 0.0) -> dict
             f: {"expected": exp[f], "got": got[f]} for f in wrong}, "used": used})
     n = len(cases) - sum(r["used"] == "error" for r in rows)
     return {
-        "provider": provider, "set": query_set, "model": getattr(extractor.llm, "model", None), "reference_date": str(TODAY),
+        "provider": provider if overrides or not extractor.llm else f"{provider}-raw", "set": query_set, "model": getattr(extractor.llm, "model", None), "reference_date": str(TODAY),
         "n": n, "exact_match": exact / n,
         "field_accuracy": {f: per_field[f] / n for f in FIELDS},
         "overall_field_accuracy": sum(per_field.values()) / (n * len(FIELDS)),
@@ -116,18 +123,22 @@ def _llm_with_retries(extractor, message: str, attempts: int = 4):
 
 def write_report() -> None:
     results = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((HERE / "results").glob("*.json")) if not p.name.startswith(".")]
-    results.sort(key=lambda r: (r["set"] != "queries", r["provider"]))
+    order = {"queries": 0, "heldout": 1, "fresh": 2}
+    results.sort(key=lambda r: (order.get(r["set"], 9), r["provider"]))
     lines = ["# Extraction accuracy", "",
              f"Main set: 40 hand-labelled messages, reference date {results[0]['reference_date']} "
              "(Sunday). A field counts as correct only if it matches the label exactly, including "
              "null when the message does not mention it. Regenerate with `python -m eval.run_eval`.", "",
              "The *heldout* set (12 messy messages: typos, Hinglish, negations, vague dates) "
-             "was written after the parser and is never used to tune it.", "",
+             "was written after the parser. The *fresh* set (12 messages: flexible and multiple dates, "
+             "Hinglish, typos) was written before the flexible-date code, so it is the closest to an "
+             "unseen test, though the code was written knowing it.", "",
              "| Field | " + " | ".join(f"{r['provider']}{' (' + r['model'] + ')' if r['model'] else ''} / {r['set']}"
                                       for r in results) + " |",
              "|---|" + "---:|" * len(results)]
     for f in FIELDS:
-        lines.append(f"| {f} | " + " | ".join(f"{r['field_accuracy'][f]:.0%}" for r in results) + " |")
+        lines.append(f"| {f} | " + " | ".join(f"{r['field_accuracy'][f]:.0%}" if f in r["field_accuracy"] else "n/a"
+                                              for r in results) + " |")
     lines.append("| **all fields** | " + " | ".join(f"**{r['overall_field_accuracy']:.1%}**" for r in results) + " |")
     lines.append("| **exact match (whole query)** | " + " | ".join(f"**{r['exact_match']:.0%}**" for r in results) + " |")
     lines.append("| messages scored | " + " | ".join(
@@ -146,16 +157,19 @@ def write_report() -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--provider", default="rules", help="rules | groq | gemini | openai | claude")
-    ap.add_argument("--set", default="queries", help="queries (40 main) | heldout (12 messy)")
+    ap.add_argument("--set", default="queries",
+                    help="queries (40 main) | heldout (12 messy) | fresh (12, flexible dates etc.)")
     ap.add_argument("--delay", type=float, default=None,
                     help="seconds between LLM calls (default 7 for LLMs, to fit 10 requests/minute)")
+    ap.add_argument("--no-overrides", action="store_true",
+                    help="score the LLM alone, without rule overrides (reuses the cache, no new calls)")
     args = ap.parse_args()
     delay = args.delay if args.delay is not None else (0 if args.provider in ("rules", "none") else 7)
-    result = score(args.provider, args.set, delay)
+    result = score(args.provider, args.set, delay, overrides=not args.no_overrides)
     (HERE / "results").mkdir(exist_ok=True)
-    (HERE / "results" / f"{args.provider}-{args.set}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
+    (HERE / "results" / f"{result['provider']}-{args.set}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     write_report()
-    print(f"{args.provider}: exact match {result['exact_match']:.0%}, "
+    print(f"{result['provider']}: exact match {result['exact_match']:.0%}, "
           f"field accuracy {result['overall_field_accuracy']:.1%} on {result['n']} queries")
     for fail in result["failures"]:
         print(f"  #{fail['id']}: {fail['wrong']}")

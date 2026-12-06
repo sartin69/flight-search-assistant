@@ -4,29 +4,35 @@
   "model": null,
   "reference_date": "2026-12-06",
   "n": 12,
-  "exact_match": 0.3333333333333333,
+  "exact_match": 0.5833333333333334,
   "field_accuracy": {
     "origin": 0.9166666666666666,
     "destination": 0.9166666666666666,
-    "depart_date": 0.6666666666666666,
+    "depart_date": 0.8333333333333334,
     "max_price": 1.0,
     "currency": 1.0,
     "time_of_day": 0.8333333333333334,
     "max_stops": 1.0,
-    "airline": 0.9166666666666666,
-    "cabin": 0.9166666666666666
+    "airline": 1.0,
+    "cabin": 1.0,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 1.0
   },
-  "overall_field_accuracy": 0.9074074074074074,
+  "overall_field_accuracy": 0.9583333333333334,
   "recall_on_stated_fields": {
     "origin": 0.9166666666666666,
     "destination": 0.9166666666666666,
-    "depart_date": 0.6666666666666666,
+    "depart_date": 0.8333333333333334,
     "max_price": 1.0,
     "currency": 1.0,
     "time_of_day": 0.3333333333333333,
     "max_stops": 1.0,
     "airline": null,
-    "cabin": 0.5
+    "cabin": 1.0,
+    "checked_bags": null,
+    "flex_days": null,
+    "alt_dates": null
   },
   "seconds": 0.1,
   "llm_errors_excluded": null,
@@ -37,17 +43,6 @@
       "wrong": {
         "time_of_day": {
           "expected": "morning",
-          "got": null
-        }
-      },
-      "used": "rules"
-    },
-    {
-      "id": 102,
-      "message": "bhai mumbai se dubai kal ki flight chahiye, sasti wali",
-      "wrong": {
-        "depart_date": {
-          "expected": "2026-12-07",
           "got": null
         }
       },
@@ -80,24 +75,9 @@
       "used": "rules"
     },
     {
-      "id": 106,
-      "message": "not emirates pls, dubai-london 20 dec",
-      "wrong": {
-        "airline": {
-          "expected": null,
-          "got": "EK"
-        }
-      },
-      "used": "rules"
-    },
-    {
       "id": 107,
       "message": "Flight from Hyderabad to Dubai leaving before noon on the 14th",
       "wrong": {
-        "depart_date": {
-          "expected": "2026-12-14",
-          "got": null
-        },
         "time_of_day": {
           "expected": "morning",
           "got": "afternoon"
@@ -111,17 +91,6 @@
       "wrong": {
         "depart_date": {
           "expected": "2026-12-15",
-          "got": null
-        }
-      },
-      "used": "rules"
-    },
-    {
-      "id": 112,
-      "message": "returning to dubai from london on jan 4th, premium eco",
-      "wrong": {
-        "cabin": {
-          "expected": "premium_economy",
           "got": null
         }
       },

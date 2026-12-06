@@ -41,6 +41,8 @@ _NUM = r"(\d[\d,]*(?:\.\d+)?)\s*(k)?"
 _BUDGET_KW = (r"(?:under|below|less than|lower than|cheaper than|max(?:imum)?|at most|up ?to|"
               r"within|budget(?: of| is|:)?|no more than|not more than|not over|<|<=|for)")
 
+_CURRENCY_STATED = re.compile(rf"(?<![a-z]){_CUR}(?![a-z])")
+
 BUDGET_PATTERNS = [
     # "under 900 AED", "max AED 900", "budget of ₹15k"
     re.compile(rf"{_BUDGET_KW}\s*{_CUR}?\s*{_NUM}\s*{_CUR}?"),
@@ -58,6 +60,8 @@ class RuleExtraction:
     # A city mentioned without from/to context ("Mumbai" as an answer to
     # "where to?"). The dialog layer decides which slot it fills.
     unassigned_cities: list[str] = field(default_factory=list)
+    # Fields whose wording is unambiguous; an LLM answer is overridden on these.
+    explicit: set[str] = field(default_factory=set)
 
 
 def _find_aliases(text: str, aliases: list[tuple[str, str]], taken: list[tuple[int, int]]):
@@ -72,6 +76,7 @@ def _find_aliases(text: str, aliases: list[tuple[str, str]], taken: list[tuple[i
     return sorted(hits)
 
 
+_NEGATED = re.compile(r"\b(no|not|except|avoid|without|other than|anything but)\s+$")
 _CUE = re.compile(r"(from|out of|leaving|departing|depart|ex|to|for|towards|into|reach|in|via|"
                   r"arriving in|arrive in|landing in|se)\s+$")
 _TOKEN = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
@@ -143,51 +148,129 @@ def _next_weekday(today: date, weekday: int, strictly_after: bool) -> date:
     return today + timedelta(days=delta)
 
 
-def _parse_date(text: str, today: date) -> Optional[date]:
-    if re.search(r"day after tomorrow", text):
-        return today + timedelta(days=2)
-    if re.search(r"\b(tomorrow|tmrw|tmr|tomorow)\b", text):
-        return today + timedelta(days=1)
-    if re.search(r"\b(today|tonight)\b", text):
-        return today
+_ORD = r"(?:st|nd|rd|th)?"
+_N = r"(\d+|one|two|three|four|five|six|seven|ten|a)"
+_RANGE_SEP = r"\s*(?:-|–|to|till|until|thru|through)\s*"
+_LIST_SEP = r"\s*(?:,\s*(?:or|and)?|or|and|/|&)\s*"
 
-    m = re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", text)
-    if m:
-        return date(int(m[1]), int(m[2]), int(m[3]))
 
-    month_names = "|".join(sorted(MONTHS, key=len, reverse=True))
-    m = (re.search(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s*(?:of\s+)?({month_names})\b", text)
-         or re.search(rf"\b({month_names})\s+(\d{{1,2}})(?:st|nd|rd|th)?\b", text))
-    if m:
-        a, b = m.group(1), m.group(2)
-        day, month = (int(a), MONTHS[b]) if a.isdigit() else (int(b), MONTHS[a])
-        return _roll_year(today, month, day)
+def _num(word: str) -> int:
+    return int(word) if word.isdigit() else NUMBER_WORDS[word]
 
-    m = re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", text)  # day/month (UAE & India)
-    if m:
+
+@dataclass
+class DateInfo:
+    depart: Optional[date] = None
+    flex: Optional[int] = None
+    alts: list[date] = field(default_factory=list)
+    # True when the wording leaves no room for interpretation (a written
+    # date, a list or range, +/- N days). The LLM path defers to these.
+    explicit: bool = False
+
+
+def _parse_flex(text: str) -> Optional[int]:
+    patterns = [
+        rf"(?:\+/-|±|\+-|plus or minus|give or take)\s*{_N}\s*days?",
+        rf"{_N}\s*days?\s*(?:before\s*(?:or|and|/)\s*after|either (?:side|way)|earlier or later)",
+        rf"flexible\s*(?:by|with|of|\+/-|±)?\s*(?:up to\s*)?{_N}\s*days?",
+    ]
+    for pattern in patterns:
+        m = re.search(pattern, text)
+        if m:
+            return max(1, min(3, _num(m[1])))
+    if re.search(r"\b(flexible (?:dates?|on (?:the )?dates?)|dates? (?:are|is) flexible|flexi dates?)\b", text):
+        return 2
+    return None
+
+
+def _expand(days: list[int], seps: list[str]) -> list[int]:
+    """[20, 22] with a range separator -> [20, 21, 22]; lists stay as written."""
+    out = [days[0]]
+    for day, sep in zip(days[1:], seps):
+        if re.fullmatch(_RANGE_SEP, sep) and day > out[-1]:
+            out.extend(range(out[-1] + 1, min(day, out[-1] + 6) + 1))
+        else:
+            out.append(day)
+    return out
+
+
+def _month_day_dates(text: str, today: date) -> Optional[list[date]]:
+    """'12 jan', 'jan 12', '12, 14 or 16 jan', '20-22 dec', '5th to 7th feb', 'dec 20-22'."""
+    months = "|".join(sorted(MONTHS, key=len, reverse=True))
+    sep = rf"(?:{_RANGE_SEP}|{_LIST_SEP})"
+    day = rf"\d{{1,2}}{_ORD}"
+    m = (re.search(rf"\b({day}(?:{sep}{day})*)\s*(?:of\s+)?({months})\b", text)
+         or re.search(rf"\b({months})\s+({day}(?:{sep}{day})*)(?![\d:])", text))
+    if not m:
+        return None
+    days_text, month = (m[1], m[2]) if m[1][0].isdigit() else (m[2], m[1])
+    days = [int(d) for d in re.findall(r"\d{1,2}", days_text)]
+    seps = re.split(rf"\d{{1,2}}{_ORD}", days_text)[1:-1]
+    dates = [_roll_year(today, MONTHS[month], d) for d in _expand(days, seps)]
+    return [d for d in dates if d] or None
+
+
+def _parse_date(text: str, today: date) -> DateInfo:
+    info = DateInfo(flex=_parse_flex(text))
+    dates: list[date] = []
+
+    if re.search(r"\b(day after tomorrow|parso|parson)\b", text):
+        dates = [today + timedelta(days=2)]
+    elif m := re.search(rf"\b(?:after|in)\s+{_N}\s+(day|days|week|weeks)\b(?!\s*(?:before|either))"
+                        rf"|\b{_N}\s+(day|days|week|weeks)\s+(?:from now|from today|later)\b", text):
+        n, unit = (m[1], m[2]) if m[1] else (m[3], m[4])
+        dates = [today + timedelta(days=_num(n) * (7 if unit.startswith("week") else 1))]
+    elif re.search(r"\b(tomorrow|tmrw|tmr|tomorow|kal)\b", text):
+        dates = [today + timedelta(days=1)]
+    elif re.search(r"\b(today|tonight|aaj)\b", text):
+        dates = [today]
+    elif m := re.search(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b", text):
+        dates, info.explicit = [date(int(m[1]), int(m[2]), int(m[3]))], True
+    elif found := _month_day_dates(text, today):
+        dates, info.explicit = found, True
+    elif m := re.search(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b", text):  # day/month (UAE & India)
         day, month = int(m[1]), int(m[2])
         if 1 <= month <= 12 and 1 <= day <= 31:
+            info.explicit = True
             if m[3]:
-                year = int(m[3]) + (2000 if len(m[3]) == 2 else 0)
-                return date(year, month, day)
-            return _roll_year(today, month, day)
+                dates = [date(int(m[3]) + (2000 if len(m[3]) == 2 else 0), month, day)]
+            else:
+                dates = [d for d in [_roll_year(today, month, day)] if d]
+    elif m := re.search(rf"\b(?:on\s+(?:the\s+)?|the\s+)(\d{{1,2}})(st|nd|rd|th)\b", text):
+        # "on the 23rd": this month, or next month if that day has passed
+        day = int(m[1])
+        for k in range(3):
+            month, year = (today.month + k - 1) % 12 + 1, today.year + (today.month + k - 1) // 12
+            try:
+                candidate = date(year, month, day)
+            except ValueError:
+                continue
+            if candidate >= today:
+                dates, info.explicit = [candidate], True
+                break
 
-    weekday_names = "|".join(sorted(WEEKDAYS, key=len, reverse=True))
-    m = re.search(rf"\b(next|this|coming|on)?\s*({weekday_names})\b", text)
-    if m:
-        # "next Friday" and "Friday" both mean the first Friday after today.
-        # "this Friday" on a Friday means today.
-        return _next_weekday(today, WEEKDAYS[m[2]], strictly_after=m[1] != "this")
+    if not dates:
+        weekday_names = "|".join(sorted(WEEKDAYS, key=len, reverse=True))
+        if re.search(r"\bany ?day next week\b", text):
+            monday = _next_weekday(today, 0, strictly_after=True)
+            dates, info.explicit = [monday + timedelta(days=i) for i in range(7)], True
+        elif m := re.search(rf"\b(next|this|coming|on)?\s*((?:{weekday_names})(?:{_LIST_SEP}(?:{weekday_names}))*)\b",
+                            text):
+            # "next Friday" and "Friday" both mean the first Friday after today.
+            # "this Friday" on a Friday means today.
+            names = re.findall(rf"\b({weekday_names})\b", m[2])
+            dates = sorted({_next_weekday(today, WEEKDAYS[n], strictly_after=m[1] != "this") for n in names})
+            info.explicit = len(dates) > 1
+        elif re.search(r"\b(this|the)\s+weekend\b", text):
+            dates, info.explicit = [_next_weekday(today, 5, strictly_after=False)], True
+        elif re.search(r"\bnext week\b", text):
+            dates = [today + timedelta(days=7)]
 
-    if re.search(r"\b(this|the)\s+weekend\b", text):
-        return _next_weekday(today, 5, strictly_after=False)
-    m = re.search(r"\bin\s+(\d+|one|two|three|four|five|six|seven|ten|a)\s+(day|days|week|weeks)\b", text)
-    if m:
-        n = int(m[1]) if m[1].isdigit() else NUMBER_WORDS[m[1]]
-        return today + timedelta(days=n * (7 if m[2].startswith("week") else 1))
-    if re.search(r"\bnext week\b", text):
-        return today + timedelta(days=7)
-    return None
+    if dates:
+        info.depart, info.alts = dates[0], dates[1:]
+    if info.flex or info.alts:
+        info.explicit = True
+    return info
 
 
 def _roll_year(today: date, month: int, day: int) -> Optional[date]:
@@ -224,11 +307,13 @@ def _parse_budget(text: str) -> tuple[Optional[float], Optional[str]]:
 def _parse_time_of_day(text: str) -> Optional[TimeOfDay]:
     if re.search(r"\b(red[- ]?eye|overnight|late night|night|tonight|midnight)\b", text):
         return TimeOfDay.night
-    if re.search(r"\b(evening|after work|sunset)\b", text):
+    if re.search(r"\b(raat)\b", text):
+        return TimeOfDay.night
+    if re.search(r"\b(evening|after work|sunset|shaam|sham)\b", text):
         return TimeOfDay.evening
-    if re.search(r"\b(afternoon|after lunch|midday|noon)\b", text):
+    if re.search(r"\b(afternoon|after lunch|midday|noon|dopahar)\b", text):
         return TimeOfDay.afternoon
-    if re.search(r"\b(morning|early|am flight|sunrise|dawn)\b", text):
+    if re.search(r"\b(morning|early|am flight|sunrise|dawn|subah)\b", text):
         return TimeOfDay.morning
     return None
 
@@ -244,7 +329,7 @@ def _parse_stops(text: str) -> Optional[int]:
 
 
 def _parse_cabin(text: str) -> Optional[Cabin]:
-    if re.search(r"\bpremium economy\b", text):
+    if re.search(r"\b(premium[- ]?eco(nomy)?|prem eco)\b", text):
         return Cabin.premium_economy
     if re.search(r"\bbusiness( class)?\b", text):
         return Cabin.business
@@ -260,7 +345,10 @@ def _parse_bags(text: str) -> Optional[int]:
         return 0
     if re.search(r"\b(two|2)\s+(checked|check[- ]?in|hold)\s+(bags|baggage|luggage)\b", text):
         return 2
+    if re.search(r"(?<!cabin )(?<!hand )\b(two|2|do)\s+bags\b", text):
+        return 2
     if re.search(r"\b(checked|check[- ]?in|hold)\s+(bag|baggage|luggage)|\bwith (luggage|baggage)\b|"
+                 r"(?<!cabin )(?<!hand )\b(ek|one|1|a|single)\s+(bag|suitcase)\b|"
                  r"\b\d{2}\s?kg\b", text):
         return 1
     return None
@@ -270,14 +358,24 @@ def extract(message: str, today: date) -> RuleExtraction:
     original = " " + message.replace("’", "'") + " "
     text = fold(original)
     taken: list[tuple[int, int]] = []
-    airline_hits = _find_aliases(text, AIRLINE_ALIASES, taken)
+    airline_hits = [h for h in _find_aliases(text, AIRLINE_ALIASES, taken)
+                    if not _NEGATED.search(text[max(0, h[0] - 15):h[0]])]
     city_hits = _find_airports(original, text, taken)
     origin, destination, unassigned = _assign_cities(text, city_hits)
     max_price, currency = _parse_budget(text)
+    when = _parse_date(text, today)
+    explicit = {"cabin", "checked_bags"} & {k for k, v in (("cabin", _parse_cabin(text)),
+                                                          ("checked_bags", _parse_bags(text))) if v is not None}
+    if when.explicit:
+        explicit |= {"depart_date", "flex_days", "alt_dates"}
+    if currency and _CURRENCY_STATED.search(text):
+        explicit.add("currency")
     query = FlightQuery(
         origin=origin,
         destination=destination,
-        depart_date=_parse_date(text, today),
+        depart_date=when.depart,
+        flex_days=when.flex,
+        alt_dates=when.alts or None,
         max_price=max_price,
         currency=currency,
         time_of_day=_parse_time_of_day(text),
@@ -286,4 +384,4 @@ def extract(message: str, today: date) -> RuleExtraction:
         cabin=_parse_cabin(text),
         checked_bags=_parse_bags(text),
     )
-    return RuleExtraction(query=query, unassigned_cities=unassigned)
+    return RuleExtraction(query=query, unassigned_cities=unassigned, explicit=explicit)

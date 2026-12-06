@@ -38,9 +38,13 @@ SCHEMA = {
         "cabin": {"type": ["string", "null"],
                   "enum": ["economy", "premium_economy", "business", "first", None]},
         "checked_bags": {"type": ["integer", "null"]},
+        "flex_days": {"type": ["integer", "null"], "description": "search +/- this many days (1-3)"},
+        "alt_dates": {"type": ["array", "null"], "items": {"type": "string"},
+                      "description": "other acceptable dates, YYYY-MM-DD"},
     },
     "required": ["origin", "destination", "depart_date", "max_price", "currency",
-                 "time_of_day", "max_stops", "airline", "cabin", "checked_bags"],
+                 "time_of_day", "max_stops", "airline", "cabin", "checked_bags",
+                 "flex_days", "alt_dates"],
     "additionalProperties": False,
 }
 
@@ -56,7 +60,9 @@ Rules:
 - max_stops: 0 for direct/non-stop, 1 for "one stop is fine", etc.
 - airline: IATA code. Known airlines: {airlines}.
 - cabin: only if the message names a cabin.
-- checked_bags: number of checked (check-in) bags the price must include, if the message asks for any."""
+- checked_bags: number of checked (check-in) bags the price must include, if the message asks for any.
+- Several acceptable dates: depart_date is the earliest; list the others in alt_dates ("12, 14 or 16 jan" -> depart_date 12 Jan, alt_dates [14 Jan, 16 Jan]; "20-22 dec" -> 20 Dec plus [21 Dec, 22 Dec]; "friday or saturday" likewise).
+- flex_days: for "+/- 2 days", "up to 2 days before or after", "flexible by a day": the number of days either side (max 3). Otherwise null."""
 
 
 PRESETS = {
@@ -77,7 +83,7 @@ def build_system_prompt(today: date, awaiting: Optional[str]) -> str:
     )
 
 
-PROMPT_VERSION = 3  # bump when SYSTEM changes, so eval caches don't mix prompt versions
+PROMPT_VERSION = 4  # bump when SYSTEM changes, so eval caches don't mix prompt versions
 
 METRO_CODES = {"LON": "LHR", "NYC": "JFK", "PAR": "CDG", "TYO": "HND", "MIL": "MXP", "ROM": "FCO",
                "MOW": "SVO", "WAS": "IAD", "CHI": "ORD", "BJS": "PEK", "SEL": "ICN", "OSA": "KIX",
@@ -96,9 +102,35 @@ def resolve_place(value) -> Optional[str]:
     return city_index().get(fold(text))
 
 
+def _iso(value) -> Optional[date]:
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def _small_int(value, low: int, high: int) -> Optional[int]:
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return None
+    return n if low <= n <= high else None
+
+
 def to_query(data: dict) -> FlightQuery:
-    """Validate model output against the gazetteer and schema."""
+    """Validate model output against the gazetteer and schema. Anything
+    malformed becomes null rather than failing the whole message."""
     data = {k: data.get(k) for k in SCHEMA["properties"]}
+    data["depart_date"] = _iso(data.get("depart_date"))
+    alts = sorted({d for d in (_iso(v) for v in (data.get("alt_dates") or [])) if d} - {data["depart_date"]})
+    data["alt_dates"] = alts[:FlightQuery.MAX_DATES - 1] or None
+    data["flex_days"] = _small_int(data.get("flex_days"), 1, 3)
+    data["max_stops"] = _small_int(data.get("max_stops"), 0, 2)
+    data["checked_bags"] = _small_int(data.get("checked_bags"), 0, 2)
+    try:
+        data["max_price"] = float(data["max_price"]) if data.get("max_price") is not None else None
+    except (TypeError, ValueError):
+        data["max_price"] = None
     for key in ("origin", "destination"):
         data[key] = resolve_place(data.get(key))
     airline = (data.get("airline") or "").upper()

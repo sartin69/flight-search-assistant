@@ -108,7 +108,7 @@ class Assistant:
         if not reply.results and s.sort == "price" and before.max_price != s.query.max_price \
                 and _is(text, r"cheap|less expensive|lower price|budget option"):
             s.query = before.model_copy(update={"max_price": before.max_price})
-            s.last_results = search(self.provider, s.query, limit=3, sort="price")[0]
+            s.last_results = search(self.provider, s.query, limit=3, sort="price", today=self.today())[0]
             return Reply("That's already the cheapest option with your filters. Try *any time* or "
                          "*1 stop is fine* to see more.", results=s.last_results, query=s.query,
                          extractor=reply.extractor, provider=reply.provider)
@@ -148,9 +148,11 @@ class Assistant:
         if _is(text, r"\b(no budget|any price|price doesn'?t matter|remove (the )?budget)\b"):
             q.max_price, changed = None, True
         if q.depart_date and _is(text, r"\b(day before|a day earlier)\b"):
-            q.depart_date, changed = q.depart_date - timedelta(days=1), True
+            q.shift_dates(-1)
+            changed = True
         if q.depart_date and _is(text, r"\b(day after|next day|a day later)\b") and "tomorrow" not in text:
-            q.depart_date, changed = q.depart_date + timedelta(days=1), True
+            q.shift_dates(1)
+            changed = True
         if _is(text, r"^(earlier|later)( (please|flight|one|ones))?[.!]?$"):
             current = q.time_of_day or (time_bucket(s.last_results[0].flight) if s.last_results else None)
             if current:
@@ -159,13 +161,14 @@ class Assistant:
         return changed
 
     def _search(self, s: Session) -> Reply:
-        results, total = search(self.provider, s.query, limit=3, sort=s.sort)
+        results, total = search(self.provider, s.query, limit=3, sort=s.sort, today=self.today())
         provider = getattr(self.provider, "last_used", None) or getattr(self.provider, "name", None)
         s.last_results = results
         if not results:
             return Reply(self._no_results(s), query=s.query, extractor=self.extractor.last_used,
                          provider=provider)
-        return Reply(self._format(s.query, results, total, provider), results=results, query=s.query,
+        days = s.query.dates(self.today()) or [s.query.depart_date]
+        return Reply(self._format(s.query, results, total, provider, days), results=results, query=s.query,
                      extractor=self.extractor.last_used, provider=provider)
 
     def _no_results(self, s: Session) -> str:
@@ -176,16 +179,22 @@ class Assistant:
             if getattr(q, fieldname) is None:
                 continue
             trial = q.model_copy(update={fieldname: None})
-            _, total = search(self.provider, trial, limit=1)
+            _, total = search(self.provider, trial, limit=1, today=self.today())
             if total:
                 return (f"No flights match all of that. Dropping the {fieldname.replace('_', ' ')} filter "
                         f"gives {total} option(s). Reply *{phrase}* to see them, or change the date.")
         return "I couldn't find any flights for that route and date. Try another date?"
 
     @staticmethod
-    def _format(q: FlightQuery, results: list[FlightResult], total: int, provider: Optional[str]) -> str:
+    def _format(q: FlightQuery, results: list[FlightResult], total: int, provider: Optional[str],
+                days: Optional[list[date]] = None) -> str:
+        days = days or [q.depart_date]
+        multi = len(days) > 1
+        when = (f"{days[0]:%a %d %b}" if not multi else
+                f"{len(days)} dates, {days[0]:%d %b}–{days[-1]:%d %b}" if days[-1] - days[0] == timedelta(days=len(days) - 1)
+                else f"{len(days)} dates ({', '.join(f'{d:%d %b}' for d in days)})")
         head = (f"✈️ *{city_name(q.origin)} → {city_name(q.destination)}*, "
-                f"{q.depart_date:%a %d %b}: {total} match(es), top {len(results)}:")
+                f"{when}: {total} match(es), {'best' if multi else 'top'} {len(results)}:")
         lines = [head, ""]
         if q.max_price is not None and not supported(q.currency):
             lines = [head, f"(I can't convert {q.currency}, so prices are in AED and your budget isn't applied.)", ""]
@@ -194,7 +203,8 @@ class Assistant:
             stops = "direct" if f.stops == 0 else f"{f.stops} stop{'s' if f.stops > 1 else ''}" + (
                 f" via {f.via}" if f.via else "")
             hours, mins = divmod(f.duration_minutes, 60)
-            lines.append(f"*{i}.* {f.airline_name} {f.flight_number}".rstrip() +
+            lines.append(f"*{i}.* " + (f"{f.depart:%a %d %b} · " if multi else "") +
+                         f"{f.airline_name} {f.flight_number}".rstrip() +
                          f" · {f.depart:%H:%M}→{f.arrive:%H:%M} · {hours}h{mins:02d} · {stops} · "
                          f"*{r.price:,.0f} {r.currency}*")
         if q.checked_bags and not all(r.flight.bags_included for r in results):
@@ -202,8 +212,9 @@ class Assistant:
                           "every fare, so check the airline's fare options before booking."]
         elif q.checked_bags:
             lines += ["", f"🧳 Prices include an estimated fee for {q.checked_bags} checked bag(s)."]
-        lines += ["", f"Compare & book: {results[0].booking_url}",
-                  f"Skyscanner: {skyscanner_url(q.origin, q.destination, q.depart_date)}"]
+        first = results[0].flight.depart.date()
+        lines += ["", f"Compare & book{f' ({first:%d %b})' if multi else ''}: {results[0].booking_url}",
+                  f"Skyscanner: {skyscanner_url(q.origin, q.destination, first)}"]
         if provider == "synthetic":
             lines.append("_Demo data: prices are illustrative._")
         pick = "*1*" if len(results) == 1 else f"*1-{len(results)}*"
@@ -217,7 +228,7 @@ class Assistant:
         info = self.crm.capture(lead)
         if selected:
             f = selected.flight
-            text = (f"Great choice: {f.airline_name} {f.flight_number} at {f.depart:%H:%M}, "
+            text = (f"Great choice: {f.airline_name} {f.flight_number} on {f.depart:%a %d %b} at {f.depart:%H:%M}, "
                     f"{selected.price:,.0f} {selected.currency}.\nBook it here: {selected.booking_url}\n"
                     "I've saved your preferences, and our team can help if you reply *contact me*.")
         else:

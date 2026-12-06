@@ -1,7 +1,7 @@
 """Core data models shared by extraction, search and dialog."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import ClassVar, Optional
 
@@ -39,8 +39,32 @@ class FlightQuery(BaseModel):
     airline: Optional[str] = Field(None, description="IATA airline code, e.g. EK")
     cabin: Optional[Cabin] = None
     checked_bags: Optional[int] = Field(None, ge=0, le=2, description="Checked bags to price in")
+    # Flexible dates: search depart_date +/- flex_days, plus any alt_dates
+    # ("12, 14 or 16 jan", "20-22 dec", "friday or saturday").
+    flex_days: Optional[int] = Field(None, ge=1, le=3)
+    alt_dates: Optional[list[date]] = None
 
     REQUIRED: ClassVar[tuple[str, ...]] = ("origin", "destination", "depart_date")
+    MAX_DATES: ClassVar[int] = 7
+    DATE_FIELDS: ClassVar[tuple[str, ...]] = ("depart_date", "flex_days", "alt_dates")
+
+    def dates(self, today: Optional[date] = None) -> list[date]:
+        """Every date to search, sorted, capped at MAX_DATES, none in the past."""
+        if self.depart_date is None:
+            return []
+        flex = self.flex_days or 0
+        found = {self.depart_date + timedelta(days=d) for d in range(-flex, flex + 1)}
+        found.update(self.alt_dates or [])
+        out = sorted(d for d in found if today is None or d >= today)
+        if len(out) > self.MAX_DATES:  # keep the dates closest to the one asked for
+            out = sorted(sorted(out, key=lambda d: abs((d - self.depart_date).days))[:self.MAX_DATES])
+        return out
+
+    def shift_dates(self, days: int) -> None:
+        if self.depart_date:
+            self.depart_date += timedelta(days=days)
+        if self.alt_dates:
+            self.alt_dates = [d + timedelta(days=days) for d in self.alt_dates]
 
     def missing(self) -> list[str]:
         return [f for f in self.REQUIRED if getattr(self, f) is None]
@@ -48,7 +72,11 @@ class FlightQuery(BaseModel):
     def merged_with(self, update: "FlightQuery") -> "FlightQuery":
         """Return a copy where every non-null field of `update` wins."""
         data = self.model_dump()
-        for key, value in update.model_dump().items():
+        new = update.model_dump()
+        if update.depart_date is not None:     # a new date replaces the old flexibility too
+            for key in self.DATE_FIELDS:
+                data[key] = new[key]
+        for key, value in new.items():
             if value is not None:
                 data[key] = value
         return FlightQuery(**data)
