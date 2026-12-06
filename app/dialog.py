@@ -40,6 +40,7 @@ class Session:
     sort: str = "best"
     last_results: list[FlightResult] = field(default_factory=list)
     split: bool = False   # user asked for separate-ticket (self-transfer) options
+    shifted: bool = False  # this message moved the searched date(s)
 
 
 @dataclass
@@ -54,6 +55,34 @@ class Reply:
 
 def _hm(minutes: int) -> str:
     return f"{minutes // 60}h{minutes % 60:02d}"
+
+
+_NUM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "a": 1}
+_N = r"\d{1,2}|one|two|three|four|five|six|seven|a"
+_LEAD = r"^(?:(?:what|how) about |try |and |ok |okay |then |maybe )?"
+_TAIL = r"(?: instead| please| pls)*[.!?]*$"
+_SHIFTS = [
+    # "after 2 days", "after 2 more days", "+2 days"   (counted from the searched date)
+    (re.compile(_LEAD + rf"(?:after|\+) ?(?P<n>{_N})(?: more)? days?(?: later)?" + _TAIL), 1),
+    # "2 days later", "3 days after that"
+    (re.compile(_LEAD + rf"(?P<n>{_N}) days? (?:later|after|afterwards)(?: that| this)?" + _TAIL), 1),
+    # "2 days earlier", "3 days before that", "-1 day"
+    (re.compile(_LEAD + rf"(?P<n>{_N}) days? (?:earlier|before|sooner)(?: that| this)?" + _TAIL), -1),
+    (re.compile(_LEAD + rf"- ?(?P<n>{_N}) days?" + _TAIL), -1),
+]
+
+
+def _date_shift(text: str):
+    """Days to move the current search date for short follow-ups such as
+    'after 2 days', '3 days later' or '2 days earlier'. 'in 2 days' and
+    '2 days from now' still count from today. None if the message isn't one."""
+    text = text.strip()
+    for pattern, sign in _SHIFTS:
+        m = pattern.match(text)
+        if m:
+            word = m.group("n")
+            return sign * (int(word) if word.isdigit() else _NUM_WORDS[word])
+    return None
 
 
 def _is(text: str, pattern: str) -> bool:
@@ -89,6 +118,9 @@ class Assistant:
                          "to widen the search.", query=s.query)
 
         update, unassigned = self.extractor.extract(message, self.today(), s.awaiting)
+        if s.shifted:  # the date was moved relative to the search; ignore a from-today reading
+            update = update.model_copy(update={k: None for k in FlightQuery.DATE_FIELDS})
+            s.shifted = False
         if (update.origin and update.destination and s.query.origin
                 and (update.origin, update.destination) != (s.query.origin, s.query.destination)):
             s.query, s.sort, s.split = FlightQuery(), "best", False   # brand-new route = new search
@@ -166,12 +198,18 @@ class Assistant:
             q.airline, changed = None, True
         if _is(text, r"\b(no budget|any price|price doesn'?t matter|remove (the )?budget)\b"):
             q.max_price, changed = None, True
-        if q.depart_date and _is(text, r"\b(day before|a day earlier)\b"):
+        shift = _date_shift(text) if q.depart_date else None
+        if shift:
+            # "after 2 days", "3 days later", "2 days earlier" once a date is set move that
+            # date; they aren't counted from today.
+            q.shift_dates(shift)
+            s.shifted, changed = True, True
+        elif q.depart_date and _is(text, r"\b(day before|a day earlier)\b"):
             q.shift_dates(-1)
-            changed = True
-        if q.depart_date and _is(text, r"\b(day after|next day|a day later)\b") and "tomorrow" not in text:
+            s.shifted, changed = True, True
+        elif q.depart_date and _is(text, r"\b(day after|next day|a day later)\b") and "tomorrow" not in text:
             q.shift_dates(1)
-            changed = True
+            s.shifted, changed = True, True
         if _is(text, r"^(earlier|later)( (please|flight|one|ones))?[.!]?$"):
             current = q.time_of_day or (time_bucket(s.last_results[0].flight) if s.last_results else None)
             if current:
