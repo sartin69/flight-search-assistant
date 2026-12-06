@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Callable, Optional
 
-from app.airports import AIRLINES, city_name
+from app.airports import AIRLINES, city_name, place_label
 from app.crm.base import CRM, Lead
 from app.extraction import Extractor
 from app.flights.currency import supported
@@ -205,7 +205,7 @@ class Assistant:
         when = (f"{days[0]:%a %d %b}" if not multi else
                 f"{len(days)} dates, {days[0]:%d %b}–{days[-1]:%d %b}" if days[-1] - days[0] == timedelta(days=len(days) - 1)
                 else f"{len(days)} dates ({', '.join(f'{d:%d %b}' for d in days)})")
-        head = (f"✈️ *{city_name(q.origin)} → {city_name(q.destination)}*, "
+        head = (f"✈️ *{place_label(q.origin)} → {place_label(q.destination)}*, "
                 f"{when}: {total} match(es), {'best' if multi else 'top'} {len(results)}:")
         lines = [head, ""]
         if q.max_price is not None and not supported(q.currency):
@@ -213,7 +213,7 @@ class Assistant:
         for i, r in enumerate(results, 1):
             f = r.flight
             stops = "direct" if f.stops == 0 else f"{f.stops} stop{'s' if f.stops > 1 else ''}" + (
-                f" via {f.via}" if f.via else "")
+                f" via {', '.join(place_label(c.strip()) for c in f.via.split(','))}" if f.via else "")
             hours, mins = divmod(f.duration_minutes, 60)
             lines.append(f"*{i}.* " + (f"{f.depart:%a %d %b} · " if multi else "") +
                          f"{f.airline_name} {f.flight_number}".rstrip() +

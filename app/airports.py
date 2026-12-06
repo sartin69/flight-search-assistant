@@ -8,6 +8,7 @@ for the core routes. Aliases are lowercase and accent-free.
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 from functools import lru_cache
 
@@ -197,6 +198,28 @@ def from_utc(utc, code: str):
 
 def city_name(code: str | None) -> str:
     return AIRPORTS.get(code or "", {}).get("city", code or "?")
+
+
+@lru_cache(maxsize=1)
+def _multi_airport_codes() -> frozenset[str]:
+    """Airports in cities served by several airports (London, New York, ...)."""
+    import airportsdata
+    return frozenset(c for mac in airportsdata.load_iata_macs().values() for c in mac["airports"])
+
+
+def place_label(code: str | None) -> str:
+    """'AUH' -> 'Abu Dhabi (AUH)', so users never have to decode airport codes.
+    In multi-airport cities the airport is named too: 'London Heathrow (LHR)'
+    vs 'London Gatwick (LGW)', so a change of airport on a connection is visible."""
+    if not code or code not in AIRPORTS:
+        return code or "?"
+    city = city_name(code)
+    if code in _multi_airport_codes():
+        short = re.sub(r"\b(International|Intl\.?|Airport)\b", "", AIRPORTS[code].get("name", "")).strip()
+        short = re.sub(r"\s+", " ", short)
+        if short:
+            city = short if short.lower().startswith(city.lower()) else f"{city} {short}"
+    return f"{city} ({code})"
 
 
 def _alias_index(table: dict[str, dict]) -> list[tuple[str, str]]:
