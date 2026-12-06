@@ -4,10 +4,10 @@
   "model": null,
   "reference_date": "2026-12-06",
   "n": 12,
-  "exact_match": 0.25,
+  "exact_match": 0.3333333333333333,
   "field_accuracy": {
     "origin": 0.9166666666666666,
-    "destination": 0.8333333333333334,
+    "destination": 0.9166666666666666,
     "depart_date": 0.6666666666666666,
     "max_price": 1.0,
     "currency": 1.0,
@@ -16,10 +16,10 @@
     "airline": 0.9166666666666666,
     "cabin": 0.9166666666666666
   },
-  "overall_field_accuracy": 0.8981481481481481,
+  "overall_field_accuracy": 0.9074074074074074,
   "recall_on_stated_fields": {
     "origin": 0.9166666666666666,
-    "destination": 0.9090909090909091,
+    "destination": 0.9166666666666666,
     "depart_date": 0.6666666666666666,
     "max_price": 1.0,
     "currency": 1.0,
@@ -101,17 +101,6 @@
         "time_of_day": {
           "expected": "morning",
           "got": "afternoon"
-        }
-      },
-      "used": "rules"
-    },
-    {
-      "id": 108,
-      "message": "sharjah to trivandrum tomorrow",
-      "wrong": {
-        "destination": {
-          "expected": null,
-          "got": "TRV"
         }
       },
       "used": "rules"
