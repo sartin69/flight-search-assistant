@@ -28,7 +28,7 @@
     "airline": null,
     "cabin": 0.5
   },
-  "seconds": 0.0,
+  "seconds": 0.1,
   "llm_fallbacks": null,
   "failures": [
     {

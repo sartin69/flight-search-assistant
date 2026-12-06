@@ -1,8 +1,17 @@
-"""Small gazetteer of airports, cities and airlines used by the offline parser
-and by the synthetic dataset. Aliases are lowercase."""
+"""Airport and airline gazetteer used by the offline parser, the LLM output
+validator and the synthetic dataset.
+
+Coverage: every airport with an IATA code in the MIT-licensed `airportsdata`
+package (~8,000 worldwide), plus hand-curated aliases (Bombay, Calicut, ...)
+for the core routes. Aliases are lowercase and accent-free.
+"""
 from __future__ import annotations
 
-AIRPORTS: dict[str, dict] = {
+import math
+import unicodedata
+from functools import lru_cache
+
+CORE_AIRPORTS: dict[str, dict] = {
     "DXB": {"city": "Dubai", "country": "AE", "aliases": ["dubai", "dxb"]},
     "AUH": {"city": "Abu Dhabi", "country": "AE", "aliases": ["abu dhabi", "abudhabi", "auh"]},
     "SHJ": {"city": "Sharjah", "country": "AE", "aliases": ["sharjah", "shj"]},
@@ -46,7 +55,119 @@ AIRLINES: dict[str, dict] = {
     "QR": {"name": "Qatar Airways", "aliases": ["qatar airways", "qatar"], "base": "DOH", "premium": 1.3, "bag_fee": 0},
 }
 
+# Main airport for cities served by several (or sharing a name with a smaller
+# town elsewhere). A city not listed here maps to its best-named airport.
+PRIMARY = {
+    "london": "LHR", "new york": "JFK", "paris": "CDG", "tokyo": "HND", "moscow": "SVO",
+    "milan": "MXP", "rome": "FCO", "istanbul": "IST", "washington": "IAD", "chicago": "ORD",
+    "houston": "IAH", "los angeles": "LAX", "san francisco": "SFO", "toronto": "YYZ",
+    "montreal": "YUL", "sao paulo": "GRU", "rio de janeiro": "GIG", "buenos aires": "EZE",
+    "seoul": "ICN", "shanghai": "PVG", "beijing": "PEK", "osaka": "KIX", "bangkok": "BKK",
+    "jakarta": "CGK", "kuala lumpur": "KUL", "manila": "MNL", "sydney": "SYD", "melbourne": "MEL",
+    "berlin": "BER", "frankfurt": "FRA", "munich": "MUC", "zurich": "ZRH", "geneva": "GVA",
+    "amsterdam": "AMS", "brussels": "BRU", "madrid": "MAD", "barcelona": "BCN", "lisbon": "LIS",
+    "vienna": "VIE", "athens": "ATH", "cairo": "CAI", "johannesburg": "JNB", "nairobi": "NBO",
+    "lagos": "LOS", "singapore": "SIN", "hong kong": "HKG", "taipei": "TPE", "tehran": "IKA",
+    "baku": "GYD", "tbilisi": "TBS", "tashkent": "TAS", "almaty": "ALA", "kathmandu": "KTM",
+    "dhaka": "DAC", "colombo": "CMB", "islamabad": "ISB", "lahore": "LHE", "kabul": "KBL",
+    "dubai": "DXB", "abu dhabi": "AUH", "doha": "DOH", "riyadh": "RUH", "jeddah": "JED",
+    "kuwait": "KWI", "bahrain": "BAH", "muscat": "MCT", "amman": "AMM", "beirut": "BEY",
+    "delhi": "DEL", "new delhi": "DEL", "mumbai": "BOM", "goa": "GOI", "manchester": "MAN",
+    "birmingham": "BHX", "glasgow": "GLA", "dublin": "DUB", "stockholm": "ARN", "oslo": "OSL",
+    "copenhagen": "CPH", "helsinki": "HEL", "warsaw": "WAW", "prague": "PRG", "budapest": "BUD",
+    "vancouver": "YVR", "mexico city": "MEX", "bogota": "BOG", "lima": "LIM", "santiago": "SCL",
+    "perth": "PER", "auckland": "AKL", "miami": "MIA", "boston": "BOS", "dallas": "DFW",
+    "atlanta": "ATL", "seattle": "SEA", "orlando": "MCO", "las vegas": "LAS", "denver": "DEN",
+    "maldives": "MLE", "orange county": "SNA", "bali": "DPS", "phuket": "HKT", "venice": "VCE",
+}
+# Country/region names people use as destinations.
+EXTRA_ALIASES = {"maldives": "MLE", "bali": "DPS", "nyc": "JFK", "la": None, "dc": None,
+                 "heathrow": "LHR", "gatwick": "LGW", "stansted": "STN", "jfk": "JFK",
+                 "newark": "EWR", "dubai world central": "DWC", "al maktoum": "DWC"}
+
 HUBS = {"EK": "DXB", "FZ": "DXB", "EY": "AUH", "G9": "SHJ", "QR": "DOH", "AI": "DEL", "6E": "BOM", "IX": "COK"}
+
+
+_SKIP_NAMES = ("heliport", "seaplane", "air base", "air force", "military", "naval", "army",
+               "bus station", "railway", "train station", "ferry", "metropolitan area", "all airports")
+
+
+def fold(text: str) -> str:
+    """Lowercase and strip accents: "São Paulo" -> "sao paulo"."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
+def _load_world() -> dict[str, dict]:
+    airports: dict[str, dict] = {}
+    try:
+        import airportsdata
+        raw = airportsdata.load("IATA")
+    except ImportError:  # still works with the core list only
+        raw = {}
+    for code, a in raw.items():
+        name = a.get("name") or ""
+        if len(code) != 3 or not a.get("city") or any(w in name.lower() for w in _SKIP_NAMES):
+            continue
+        airports[code] = {"city": a["city"], "country": a["country"], "name": name,
+                          "lat": a.get("lat"), "lon": a.get("lon"), "aliases": []}
+    for code, info in CORE_AIRPORTS.items():
+        airports.setdefault(code, {"name": info["city"], "lat": None, "lon": None})
+        airports[code].update(city=info["city"], country=info["country"], aliases=list(info["aliases"]))
+    return airports
+
+
+AIRPORTS: dict[str, dict] = _load_world()
+
+
+def _rank(code: str) -> tuple:
+    """Higher is better when several airports share a city name."""
+    name = AIRPORTS[code].get("name", "").lower()
+    return (code in CORE_AIRPORTS, "international" in name, "airport" in name, -len(name))
+
+
+@lru_cache(maxsize=1)
+def city_index() -> dict[str, str]:
+    """alias -> IATA code, for city names, curated aliases and airport names."""
+    candidates: dict[str, list[str]] = {}
+    for code, info in AIRPORTS.items():
+        names = {fold(info["city"])}
+        names.update(info.get("aliases", []))
+        short = fold(info.get("name", ""))
+        for junk in (" international airport", " international", " airport", " regional", " intl"):
+            short = short.replace(junk, "")
+        if short and short != fold(info["city"]) and len(short) > 4:
+            names.add(short.strip())
+        for n in names:
+            if n and not (len(n) == 3 and n == code.lower()):
+                candidates.setdefault(n, []).append(code)
+    index = {alias: max(codes, key=_rank) for alias, codes in candidates.items()}
+    index.update({k: v for k, v in PRIMARY.items() if v in AIRPORTS})
+    index.update({k: v for k, v in EXTRA_ALIASES.items() if v in AIRPORTS})
+    for k, v in EXTRA_ALIASES.items():
+        if v is None:
+            index.pop(k, None)
+    return index
+
+
+CORE_CODES = {code.lower() for code in CORE_AIRPORTS}
+# Aliases safe to match anywhere; other one-word names ("Nice", "Page",
+# "Orange") need a from/to cue or a capital letter in the message.
+TRUSTED_ALIASES = ({a for info in CORE_AIRPORTS.values() for a in info["aliases"]}
+                   | set(PRIMARY) | {k for k, v in EXTRA_ALIASES.items() if v})
+# Three-letter words that are also IATA codes; never treat them as airports.
+NOT_AIRPORT_CODES = {"aed", "inr", "usd", "gbp", "sar", "qar", "eur", "the", "and", "for", "you",
+                     "any", "max", "min", "per", "now", "can", "one", "two", "via", "pls", "not",
+                     "fri", "sat", "sun", "mon", "tue", "wed", "thu", "jan", "feb", "mar", "apr",
+                     "jun", "jul", "aug", "sep", "oct", "nov", "dec", "eve", "day", "hrs", "kgs"}
+
+
+def haversine_km(a: str, b: str) -> float | None:
+    pa, pb = AIRPORTS.get(a, {}), AIRPORTS.get(b, {})
+    if None in (pa.get("lat"), pa.get("lon"), pb.get("lat"), pb.get("lon")):
+        return None
+    lat1, lon1, lat2, lon2 = map(math.radians, (pa["lat"], pa["lon"], pb["lat"], pb["lon"]))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(h))
 
 
 def city_name(code: str | None) -> str:
@@ -55,10 +176,8 @@ def city_name(code: str | None) -> str:
 
 def _alias_index(table: dict[str, dict]) -> list[tuple[str, str]]:
     pairs = [(alias, code) for code, info in table.items() for alias in info["aliases"]]
-    # Longest alias first so "air india express" beats "air india" and
-    # "new delhi" beats "delhi".
+    # Longest alias first so "air india express" beats "air india".
     return sorted(pairs, key=lambda p: -len(p[0]))
 
 
-AIRPORT_ALIASES = _alias_index(AIRPORTS)
 AIRLINE_ALIASES = _alias_index(AIRLINES)

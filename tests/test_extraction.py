@@ -54,3 +54,20 @@ def test_jaipur_and_checked_bag():
     r = q("5th january from jaipur to dubai dxb below 2000aed, include checkin bag, direct flights")
     assert (r.origin, r.destination, r.depart_date) == ("JAI", "DXB", date(2027, 1, 5))
     assert (r.max_price, r.currency, r.max_stops, r.checked_bags) == (2000, "AED", 0, 1)
+
+
+def test_world_cities():
+    cases = {"New York to London next Friday": ("JFK", "LHR"),
+             "flights from São Paulo to Lisbon tomorrow": ("GRU", "LIS"),
+             "JFK to LAX tomorrow": ("JFK", "LAX"),
+             "Cape Town to Johannesburg tomorrow": ("CPT", "JNB"),
+             "Dubai to the Maldives on 20 dec": ("DXB", "MLE")}
+    for text, route in cases.items():
+        r = q(text)
+        assert (r.origin, r.destination) == route, text
+
+
+def test_common_words_are_not_airports():
+    r = q("I want a nice cheap flight from Berlin to Rome on friday, page me")
+    assert (r.origin, r.destination) == ("BER", "FCO")
+    assert extract("any direct flight for one in the evening", TODAY).unassigned_cities == []
