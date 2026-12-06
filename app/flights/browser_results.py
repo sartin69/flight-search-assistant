@@ -81,7 +81,18 @@ def parse_row_label(label: str, origin: str, destination: str, day: date, cabin:
 
 def fetch_rendered(url: str, origin: str, destination: str, day: date, cabin: Cabin,
                    timeout_s: float = 20) -> list[Flight]:
-    """Rows from the fully loaded Google Flights search page, or [] if unreadable."""
+    """Rows from the fully loaded Google Flights search page, or [] if unreadable.
+
+    Google sometimes leaves a fresh browser with an empty page, so try twice."""
+    flights = _fetch_rendered_once(url, origin, destination, day, cabin, timeout_s)
+    if not flights:
+        log.info("results fallback found no rows, trying once more")
+        flights = _fetch_rendered_once(url, origin, destination, day, cabin, timeout_s)
+    return flights
+
+
+def _fetch_rendered_once(url: str, origin: str, destination: str, day: date, cabin: Cabin,
+                         timeout_s: float) -> list[Flight]:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -95,7 +106,7 @@ def fetch_rendered(url: str, origin: str, destination: str, day: date, cabin: Ca
             page.goto(url, wait_until="domcontentloaded", timeout=timeout_s * 1000)
             if _BLOCKED.search(page.url) or _BLOCKED.search(page.content()[:20000]):
                 log.info("results fallback stopped: Google showed a consent or captcha page")
-                return []
+                return []   # a retry wouldn't help, but it also won't get past the page
             try:
                 page.locator('[aria-label^="From "]').first.wait_for(timeout=timeout_s * 1000)
                 page.wait_for_timeout(1500)   # let the rest of the rows arrive

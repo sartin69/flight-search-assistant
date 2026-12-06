@@ -364,6 +364,10 @@ class Assistant:
         elif q.checked_bags:
             lines += ["", f"🧳 Prices include an estimated fee for {q.checked_bags} checked bag(s)."]
         first = results[0].flight.depart.date()
+        if any(r.flight.flight_id.startswith("GB-") for r in results):
+            lines += ["", "ℹ️ For this route Google only gives me a short list. Signed in on Google, or on "
+                          "Skyscanner, you may see more options, including cheaper self-transfer routes with "
+                          "3+ stops. Open the links below to check."]
         lines += ["", f"Compare & book{f' ({first:%d %b})' if multi else ''}: {results[0].booking_url}",
                   f"Skyscanner: {skyscanner_url(q.origin, q.destination, first)}"]
         pick = "*1*" if len(results) == 1 else f"*1-{len(results)}*"

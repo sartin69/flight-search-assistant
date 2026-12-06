@@ -23,3 +23,15 @@ def test_nonstop_and_year_rollover():
              "4:05 AM on Friday, January 1. Total duration 3 hr 5 min. Select flight")
     f = parse_row_label(label, "DXB", "BOM", date(2026, 12, 31), Cabin.economy, 0)
     assert f.stops == 0 and f.price_aed == 1215 and f.arrive == datetime(2027, 1, 1, 4, 5)
+
+
+def test_short_list_note_only_for_browser_rows():
+    from app.dialog import Assistant
+    from app.flights.search import FlightResult
+    from app.models import FlightQuery
+    f = parse_row_label(LABEL, "JDH", "DUB", date(2027, 1, 11), Cabin.economy, 0)
+    q = FlightQuery(origin="JDH", destination="DUB", depart_date=date(2027, 1, 11))
+    r = FlightResult(flight=f, price=f.price_aed, currency="AED", booking_url="https://example.test")
+    assert "short list" in Assistant._format(q, [r], 1, "google_flights")
+    r.flight = f.model_copy(update={"flight_id": "G-JDHDUB-1"})
+    assert "short list" not in Assistant._format(q, [r], 1, "google_flights")
