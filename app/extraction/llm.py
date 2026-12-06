@@ -36,9 +36,10 @@ SCHEMA = {
         "airline": {**_NULLABLE_STR, "description": "IATA airline code"},
         "cabin": {"type": ["string", "null"],
                   "enum": ["economy", "premium_economy", "business", "first", None]},
+        "checked_bags": {"type": ["integer", "null"]},
     },
     "required": ["origin", "destination", "depart_date", "max_price", "currency",
-                 "time_of_day", "max_stops", "airline", "cabin"],
+                 "time_of_day", "max_stops", "airline", "cabin", "checked_bags"],
     "additionalProperties": False,
 }
 
@@ -53,7 +54,8 @@ Rules:
 - time_of_day: morning 05-12, afternoon 12-17, evening 17-21, night 21-05 (red-eye = night).
 - max_stops: 0 for direct/non-stop, 1 for "one stop is fine", etc.
 - airline: IATA code. Known airlines: {airlines}.
-- cabin: only if the message names a cabin."""
+- cabin: only if the message names a cabin.
+- checked_bags: number of checked (check-in) bags the price must include, if the message asks for any."""
 
 
 PRESETS = {

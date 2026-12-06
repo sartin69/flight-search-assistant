@@ -47,7 +47,8 @@ def search(provider: FlightProvider, q: FlightQuery, limit: int = 3,
     if q.missing():
         raise ValueError(f"query incomplete: {q.missing()}")
     cabin = q.cabin or Cabin.economy
-    flights = provider.fetch(q.origin, q.destination, q.depart_date, cabin, q.max_stops)
+    flights = provider.fetch(q.origin, q.destination, q.depart_date, cabin, q.max_stops,
+                             q.checked_bags or 0)
     hits = sorted((f for f in flights if matches(f, q)), key=lambda f: rank_key(f, sort))
     currency = q.currency or "AED"
     link = google_flights_url(q.origin, q.destination, q.depart_date, cabin, currency, q.max_stops)

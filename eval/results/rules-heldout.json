@@ -6,8 +6,8 @@
   "n": 12,
   "exact_match": 0.25,
   "field_accuracy": {
-    "origin": 0.8333333333333334,
-    "destination": 0.9166666666666666,
+    "origin": 0.9166666666666666,
+    "destination": 0.8333333333333334,
     "depart_date": 0.6666666666666666,
     "max_price": 1.0,
     "currency": 1.0,
@@ -18,7 +18,7 @@
   },
   "overall_field_accuracy": 0.8981481481481481,
   "recall_on_stated_fields": {
-    "origin": 0.8333333333333334,
+    "origin": 0.9166666666666666,
     "destination": 0.9090909090909091,
     "depart_date": 0.6666666666666666,
     "max_price": 1.0,
@@ -109,9 +109,9 @@
       "id": 108,
       "message": "sharjah to trivandrum tomorrow",
       "wrong": {
-        "origin": {
-          "expected": "SHJ",
-          "got": null
+        "destination": {
+          "expected": null,
+          "got": "TRV"
         }
       },
       "used": "rules"

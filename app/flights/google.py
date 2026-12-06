@@ -10,6 +10,7 @@ SerpApiProvider gets the same data through SerpApi's paid API (free plan:
 """
 from __future__ import annotations
 
+import json
 import os
 import time
 from datetime import date, datetime
@@ -41,6 +42,55 @@ class _TTLCache:
         self.data[key] = (time.time(), value)
 
 
+def parse_results_html(html: str) -> list[dict]:
+    """Read flights from the `ds:1` data script on a Google Flights results page.
+
+    fast-flights' own parser reads only the "other flights" block (payload[3])
+    and crashes on rows without a price, so we read both the "best flights"
+    block (payload[2]) and payload[3], and skip rows we can't parse.
+    """
+    marker = html.find('class="ds:1"')
+    if marker < 0:
+        raise ProviderError("results data not found (consent page or layout change?)")
+    start = html.index(">", marker) + 1
+    script = html[start:html.index("</script>", start)]
+    body = script.split("data:", 1)[1]
+    body = body[: body.rindex(",")]
+    if body.rstrip().endswith("errorHasStatus: true"):
+        return []
+    payload = json.loads(body)
+    rows, seen = [], set()
+    for section in (2, 3):
+        block = payload[section][0] if len(payload) > section and payload[section] else None
+        for item in block or []:
+            try:
+                price = item[1][0][1]
+                legs = item[0][2]
+                if price is None or not legs:
+                    continue
+                parsed_legs = []
+                for leg in legs:
+                    hh, mm = ([*(leg[8] or []), None, None])[:2]
+                    ah, am = ([*(leg[10] or []), None, None])[:2]
+                    info = leg[22] if len(leg) > 22 and isinstance(leg[22], list) else []
+                    parsed_legs.append({
+                        "from": leg[3], "to": leg[6],
+                        "depart": datetime(*leg[20], hh or 0, mm or 0),
+                        "arrive": datetime(*leg[21], ah or 0, am or 0),
+                        "airline": info[0] if info else None,
+                        "number": f"{info[0]}{info[1]}" if len(info) > 1 else "",
+                    })
+                key = tuple((l["number"], l["depart"]) for l in parsed_legs)
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append({"price": float(price), "airlines": item[0][1] or [], "legs": parsed_legs,
+                             "best": section == 2})
+            except (IndexError, TypeError, ValueError, KeyError):
+                continue
+    return rows
+
+
 class GoogleFlightsProvider:
     name = "google_flights"
 
@@ -50,12 +100,13 @@ class GoogleFlightsProvider:
         self._last_call = 0.0
         self._cache = _TTLCache()
 
-    def fetch(self, origin, destination, day: date, cabin=Cabin.economy, max_stops=None):
-        key = (origin, destination, day, cabin)
+    def fetch(self, origin, destination, day: date, cabin=Cabin.economy, max_stops=None,
+              checked_bags: int = 0):
+        key = (origin, destination, day, cabin, checked_bags)
         if (cached := self._cache.get(key)) is not None:
             return cached
         try:
-            from fast_flights import FlightQuery as GFQuery, Passengers, create_query, get_flights
+            from fast_flights import FlightQuery as GFQuery, Passengers, create_query, fetch_flights_html
         except ImportError as exc:
             raise ProviderError("fast-flights not installed") from exc
 
@@ -67,31 +118,26 @@ class GoogleFlightsProvider:
         query = create_query(
             flights=[GFQuery(date=day.isoformat(), from_airport=origin, to_airport=destination)],
             seat=_SEAT[cabin], trip="one-way", passengers=Passengers(adults=1),
-            language="en-US", currency="AED",
+            language="en-US", currency="AED", checked_bags=checked_bags or 0,
         )
-        results = get_flights(query, proxy=self.proxy)
-        flights = [f for i, r in enumerate(results) if (f := self._convert(r, i, cabin, day))]
+        html = fetch_flights_html(query, proxy=self.proxy)
+        flights = [self._convert(r, i, cabin, day) for i, r in enumerate(parse_results_html(html))]
         self._cache.put(key, flights)
         return flights
 
     @staticmethod
-    def _convert(result, index: int, cabin: Cabin, day: date) -> Flight | None:
-        try:
-            legs = result.flights
-            first, last = legs[0], legs[-1]
-            depart = datetime(*first.departure.date, *first.departure.time)
-            arrive = datetime(*last.arrival.date, *last.arrival.time)
-            airline_name = result.airlines[0] if result.airlines else "Unknown"
-            return Flight(
-                flight_id=f"GF-{first.from_airport.code}{last.to_airport.code}-{day:%Y%m%d}-{index:02d}",
-                airline=_airline_code(airline_name), airline_name=airline_name,
-                flight_number="", origin=first.from_airport.code, destination=last.to_airport.code,
-                depart=depart, arrive=arrive, stops=len(legs) - 1,
-                via=", ".join(l.to_airport.code for l in legs[:-1]) or None,
-                cabin=cabin, price_aed=float(result.price),
-            )
-        except (AttributeError, IndexError, TypeError, ValueError):
-            return None  # skip rows the parser could not read fully
+    def _convert(row: dict, index: int, cabin: Cabin, day: date) -> Flight:
+        legs = row["legs"]
+        name = row["airlines"][0] if row["airlines"] else "Unknown"
+        return Flight(
+            flight_id=f"GF-{legs[0]['from']}{legs[-1]['to']}-{day:%Y%m%d}-{index:02d}",
+            airline=legs[0]["airline"] or _airline_code(name), airline_name=" + ".join(row["airlines"]) or name,
+            flight_number=" / ".join(l["number"] for l in legs if l["number"]),
+            origin=legs[0]["from"], destination=legs[-1]["to"],
+            depart=legs[0]["depart"], arrive=legs[-1]["arrive"], stops=len(legs) - 1,
+            via=", ".join(l["to"] for l in legs[:-1]) or None,
+            cabin=cabin, price_aed=row["price"],
+        )
 
 
 class SerpApiProvider:
@@ -103,7 +149,8 @@ class SerpApiProvider:
         self.api_key = api_key or os.getenv("SERPAPI_API_KEY")
         self._cache = _TTLCache()
 
-    def fetch(self, origin, destination, day: date, cabin=Cabin.economy, max_stops=None):
+    def fetch(self, origin, destination, day: date, cabin=Cabin.economy, max_stops=None,
+              checked_bags: int = 0):
         if not self.api_key:
             raise ProviderError("SERPAPI_API_KEY not set")
         key = (origin, destination, day, cabin)

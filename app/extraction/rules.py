@@ -215,6 +215,17 @@ def _parse_cabin(text: str) -> Optional[Cabin]:
     return None
 
 
+def _parse_bags(text: str) -> Optional[int]:
+    if re.search(r"\b(no|without)\s+(checked|check[- ]?in|hold)\s+(bag|baggage|luggage)", text):
+        return 0
+    if re.search(r"\b(two|2)\s+(checked|check[- ]?in|hold)\s+(bags|baggage|luggage)\b", text):
+        return 2
+    if re.search(r"\b(checked|check[- ]?in|hold)\s+(bag|baggage|luggage)|\bwith (luggage|baggage)\b|"
+                 r"\b\d{2}\s?kg\b", text):
+        return 1
+    return None
+
+
 def extract(message: str, today: date) -> RuleExtraction:
     text = " " + message.lower().replace("’", "'") + " "
     taken: list[tuple[int, int]] = []
@@ -232,5 +243,6 @@ def extract(message: str, today: date) -> RuleExtraction:
         max_stops=_parse_stops(text),
         airline=airline_hits[0][2] if airline_hits else None,
         cabin=_parse_cabin(text),
+        checked_bags=_parse_bags(text),
     )
     return RuleExtraction(query=query, unassigned_cities=unassigned)

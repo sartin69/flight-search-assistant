@@ -28,7 +28,7 @@ flowchart LR
     C --> LF[Local leads.jsonl]
 ```
 
-1. **Extract.** The message becomes a `FlightQuery` with origin, destination, date, budget and currency, time of day, stops, airline and cabin. The default extractor is an offline rule parser that needs no key and no cost. An LLM extractor can be switched on, and the rule parser takes over whenever the LLM call fails.
+1. **Extract.** The message becomes a `FlightQuery` with origin, destination, date, budget and currency, time of day, stops, airline, cabin and checked bags. The default extractor is an offline rule parser that needs no key and no cost. An LLM extractor can be switched on, and the rule parser takes over whenever the LLM call fails.
 2. **Ask.** If origin, destination or date is missing, the bot asks one follow-up question at a time.
 3. **Search.** The provider chain tries live Google Flights results first, then SerpApi if you've configured a key, then synthetic data. Filters and ranking are the same whichever source answers.
 4. **Reply and refine.** The bot sends the top 3 matches and accepts follow-ups: *cheaper*, *faster*, *evening instead*, *earlier/later*, *any time*, *direct only*, *1 stop is fine*, *day after/before*, *any airline*, or a new route. If nothing matches, it says which filter to drop.
@@ -59,7 +59,7 @@ uvicorn app.main:app --reload
 Open http://localhost:8000 for a WhatsApp-style web chat, or http://localhost:8000/docs for the API.
 
 ```bash
-pytest -q                                   # 22 tests, offline
+pytest -q                                   # 27 tests, offline
 python -m eval.run_eval                     # main set, rule parser
 python -m eval.run_eval --set heldout       # held-out set
 ```
@@ -75,9 +75,9 @@ All settings are environment variables. See [.env.example](.env.example).
 | Value | What it does | Cost / caveats |
 |---|---|---|
 | `auto` (default) | Google Flights → SerpApi (if key) → synthetic | |
-| `google_flights` | Reads the public Google Flights results page with [fast-flights](https://pypi.org/project/fast-flights/) | Free, no key. **Automated access is against Google's Terms of Service.** Keep it to light personal or demo use. The provider caches results for 15 minutes and sends at most one request every 3 seconds. It can break when Google changes the page. |
+| `google_flights` | Fetches the public Google Flights results page with [fast-flights](https://pypi.org/project/fast-flights/) and parses it with our own parser, which reads both Google's "top flights" and "other flights" sections and skips rows without a price | Free, no key. **Automated access is against Google's Terms of Service.** Keep it to light personal or demo use. The provider caches results for 15 minutes and sends at most one request every 3 seconds. It can break when Google changes the page. |
 | `serpapi` | Google Flights results through [SerpApi](https://serpapi.com/pricing) | Free plan: 250 searches/month. The cleaner option if you share the bot. |
-| `synthetic` | Generated schedules for 15 Gulf, India and London airports | Offline and reproducible. Airline names are labels only, and **times and prices are invented.** Replies say *"Demo data"*. |
+| `synthetic` | Generated schedules for 27 Gulf, India and London airports | Offline and reproducible. Airline names are labels only, and **times and prices are invented.** Replies say *"Demo data"*. |
 
 Why not an official flight API? Amadeus closed its free self-service APIs in 2026. Duffel's free test mode only returns a fictional airline. Kaggle flight datasets cover Indian domestic routes without dates, so they can't answer "Dubai to Mumbai next Friday". Skyscanner and Kayak are deliberately not scraped because of their bot protection and terms. They appear only as links.
 
@@ -134,4 +134,5 @@ tests/                  pytest suite (offline)
 - Currency conversion uses fixed demo rates.
 - Searches are one-way for one adult. Return trips and passenger counts aren't parsed yet.
 - Sessions are kept in memory, so run a single worker or move them to Redis.
-- Only the 15 airports in `app/airports.py` are recognised by name. An LLM extractor still can't use other airports until they're added there.
+- Only the 27 airports in `app/airports.py` are recognised by name. An LLM extractor still can't use other airports until they're added there.
+- Checked bags: the request is passed to Google Flights, but Google doesn't show bag fees for every airline. When it can't confirm, the reply tells the user to check the airline's fare options. Synthetic data adds an estimated bag fee.

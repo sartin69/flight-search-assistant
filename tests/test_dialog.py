@@ -45,3 +45,8 @@ def test_no_results_suggests_relaxing(assistant):
 def test_gibberish_after_search(assistant):
     assistant.handle("u", "Dubai to Mumbai next Friday")
     assert "didn't get that" in assistant.handle("u", "blah blah").text
+
+
+def test_checked_bag_note(assistant):
+    reply = assistant.handle("u", "Jaipur to Dubai on 5 jan with a checked bag")
+    assert reply.query.checked_bags == 1 and "checked bag" in reply.text

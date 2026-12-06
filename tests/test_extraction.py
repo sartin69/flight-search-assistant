@@ -48,3 +48,9 @@ def test_llm_output_is_validated():
                   "time_of_day": "dusk", "cabin": "business"})
     assert r.origin == "DXB" and r.destination is None and r.airline is None
     assert r.currency == "AED" and r.time_of_day is None and r.cabin.value == "business"
+
+
+def test_jaipur_and_checked_bag():
+    r = q("5th january from jaipur to dubai dxb below 2000aed, include checkin bag, direct flights")
+    assert (r.origin, r.destination, r.depart_date) == ("JAI", "DXB", date(2027, 1, 5))
+    assert (r.max_price, r.currency, r.max_stops, r.checked_bags) == (2000, "AED", 0, 1)

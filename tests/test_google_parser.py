@@ -1,0 +1,57 @@
+"""Google Flights page parser, on a fixture shaped like the real `ds:1` data
+(structure observed on a live results page, December 2026)."""
+import json
+from datetime import date, datetime
+
+from app.flights.google import GoogleFlightsProvider, parse_results_html
+from app.models import Cabin
+
+
+def leg(frm, to, dep, arr, day, arr_day, code, num, name):
+    row = [None] * 23
+    row[3], row[6], row[8], row[10], row[20], row[21] = frm, to, dep, arr, day, arr_day
+    row[22] = [code, num, None, name]
+    return row
+
+
+def item(price, airlines, legs):
+    return [[None, airlines, legs], [[None, price]]]
+
+
+def page(best, other):
+    payload = [None] * 8
+    payload[2], payload[3] = [best], [other]
+    payload[7] = [None, [[], []]]
+    return f'<script class="ds:1" nonce="x">AF_initDataCallback({{key: \'ds:1\', data:{json.dumps(payload)}, sideChannel: {{}}}});</script>'
+
+
+HTML = page(
+    best=[item(1115, ["Air India Express"], [leg("JAI", "DXB", [22, 55], [1, 20], [2027, 1, 5], [2027, 1, 6], "IX", "213", "Air India Express")]),
+          item(1215, ["Air India Express"], [leg("JAI", "DXB", [13], [15, 25], [2027, 1, 5], [2027, 1, 5], "IX", "209", "Air India Express")])],
+    other=[item(1229, ["IndiGo"], [leg("JAI", "HYD", [21], [None, 30], [2027, 1, 5], [2027, 1, 6], "6E", "471", "IndiGo"),
+                                   leg("HYD", "DXB", [7, 45], [10], [2027, 1, 6], [2027, 1, 6], "6E", "1465", "IndiGo")]),
+           item(None, ["Mystery Air"], [leg("JAI", "DXB", [9], [11], [2027, 1, 5], [2027, 1, 5], "ZZ", "1", "Mystery Air")])],
+)
+
+
+def test_reads_best_and_other_sections_and_skips_missing_price():
+    rows = parse_results_html(HTML)
+    assert [r["price"] for r in rows] == [1115, 1215, 1229]
+    assert rows[0]["best"] and not rows[2]["best"]
+    assert rows[1]["legs"][0]["depart"] == datetime(2027, 1, 5, 13, 0)
+    assert rows[2]["legs"][0]["arrive"] == datetime(2027, 1, 6, 0, 30)
+
+
+def test_converts_to_flights():
+    rows = parse_results_html(HTML)
+    f = GoogleFlightsProvider._convert(rows[2], 2, Cabin.economy, date(2027, 1, 5))
+    assert (f.airline, f.flight_number, f.stops, f.via) == ("6E", "6E471 / 6E1465", 1, "HYD")
+    direct = GoogleFlightsProvider._convert(rows[0], 0, Cabin.economy, date(2027, 1, 5))
+    assert direct.stops == 0 and direct.airline == "IX" and direct.duration_minutes == 145
+
+
+def test_missing_data_script_raises():
+    import pytest
+    from app.flights.provider import ProviderError
+    with pytest.raises(ProviderError):
+        parse_results_html("<html>consent</html>")

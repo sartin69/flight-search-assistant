@@ -38,7 +38,7 @@ class SyntheticProvider:
     name = "synthetic"
 
     def fetch(self, origin: str, destination: str, day: date, cabin: Cabin = Cabin.economy,
-              max_stops: int | None = None) -> list[Flight]:
+              max_stops: int | None = None, checked_bags: int = 0) -> list[Flight]:
         if origin not in AIRPORTS or destination not in AIRPORTS or origin == destination:
             return []
         seed = int(hashlib.sha256(f"{origin}{destination}{day}".encode()).hexdigest()[:12], 16)
@@ -68,6 +68,8 @@ class SyntheticProvider:
             price = base_price * AIRLINES[airline]["premium"] * weekend * CABIN_MULT[cabin]
             price *= 0.82 if stops else 1.0
             price *= rng.uniform(0.75, 1.45)
+            if checked_bags and cabin == Cabin.economy:
+                price += AIRLINES[airline]["bag_fee"] * checked_bags  # estimated bag fee
             flights.append(Flight(
                 flight_id=f"SYN-{origin}{destination}-{day:%Y%m%d}-{i:02d}",
                 airline=airline,
@@ -76,5 +78,6 @@ class SyntheticProvider:
                 origin=origin, destination=destination,
                 depart=depart, arrive=arrive, stops=stops, via=via, cabin=cabin,
                 price_aed=round(price), seats_left=rng.randint(1, 9),
+                bags_included=bool(checked_bags),
             ))
         return flights
