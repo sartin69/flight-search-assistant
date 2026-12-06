@@ -11,7 +11,7 @@ import hashlib
 import random
 from datetime import date, datetime, timedelta
 
-from app.airports import AIRLINES, AIRPORTS, HUBS, haversine_km
+from app.airports import AIRLINES, AIRPORTS, HUBS, from_utc, haversine_km, to_utc
 from app.models import Cabin, Flight
 
 CABIN_MULT = {Cabin.economy: 1.0, Cabin.premium_economy: 1.7, Cabin.business: 3.4, Cabin.first: 6.0}
@@ -68,7 +68,8 @@ class SyntheticProvider:
             hour = rng.choices(range(24), weights=HOUR_WEIGHTS)[0]
             depart = datetime.combine(day, datetime.min.time()) + timedelta(
                 hours=hour, minutes=rng.choice([0, 5, 15, 25, 30, 40, 45, 55]))
-            arrive = depart + timedelta(minutes=minutes + rng.randint(-15, 20))
+            arrive_utc = to_utc(depart, origin) + timedelta(minutes=minutes + rng.randint(-15, 20))
+            arrive = from_utc(arrive_utc, destination)  # local time at the destination
             price = base_price * AIRLINES[airline]["premium"] * weekend * CABIN_MULT[cabin]
             price *= 0.82 if stops else 1.0
             price *= rng.uniform(0.75, 1.45)

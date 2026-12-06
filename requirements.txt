@@ -5,3 +5,4 @@ httpx>=0.27
 python-multipart>=0.0.9
 fast-flights>=3.1   # live Google Flights results (optional at runtime)
 airportsdata>=20250101   # ~8,000 airports worldwide (MIT)
+tzdata>=2024.1          # time-zone database for zoneinfo (needed on Windows)
