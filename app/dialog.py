@@ -14,6 +14,7 @@ from app.airports import AIRLINES, city_name, place_label
 from app.crm.base import CRM, Lead
 from app.extraction import Extractor
 from app.flights.currency import supported
+from app.flights.details import format_details
 from app.flights.links import skyscanner_url
 from app.flights.provider import FlightProvider, ProviderError
 from app.flights.search import search, time_bucket
@@ -78,8 +79,6 @@ class Assistant:
             return self._capture(user_id, s, "option_selected", s.last_results[pick - 1])
         if s.last_results and re.fullmatch(r"(option\s*)?\d", text):
             return Reply(f"Please reply with a number from 1 to {len(s.last_results)}.", query=s.query)
-        if _is(text, r"\b(contact me|call me|call back|agent|human|someone to call|reach me)\b"):
-            return self._capture(user_id, s, "contact_requested", None)
 
         before = s.query.model_copy()
         refined = self._apply_refinements(text, s)
@@ -243,16 +242,17 @@ class Assistant:
         lines.append(f"Reply {pick} to pick, or refine: *cheaper*, *evening instead*, *direct only*, *day after*.")
         return "\n".join(lines)
 
-    def _capture(self, user_id: str, s: Session, stage: str, selected: Optional[FlightResult]) -> Reply:
-        if s.query.missing() and not selected:
-            return Reply("Sure, tell me the route and date first so I can pass your preferences along.")
+    def _capture(self, user_id: str, s: Session, stage: str, selected: FlightResult) -> Reply:
         lead = Lead(phone=user_id, query=s.query, stage=stage, selected=selected)
         info = self.crm.capture(lead)
-        if selected:
-            f = selected.flight
-            text = (f"Great choice: {f.airline_name} {f.flight_number} on {f.depart:%a %d %b} at {f.depart:%H:%M}, "
-                    f"{selected.price:,.0f} {selected.currency}.\nBook it here: {selected.booking_url}\n"
-                    "I've saved your preferences, and our team can help if you reply *contact me*.")
-        else:
-            text = "Thanks! I've passed your trip details to our team and someone will reach out on this number."
+        booking = None
+        get_booking = getattr(self.provider, "booking_info", None)
+        if get_booking is not None:
+            try:
+                booking = get_booking(selected.flight, selected.currency)
+            except Exception:  # noqa: BLE001 - details are a bonus; the flight itself is still shown
+                booking = None
+        text = format_details(selected, booking)
+        others = len(s.last_results)
+        text += f"\n\nReply another number (1-{others}) to compare, or refine the search." if others > 1 else ""
         return Reply(text, query=s.query, lead=info)
