@@ -118,11 +118,15 @@ class Flight(BaseModel):
     baggage_urls: dict[str, str] = Field(default_factory=dict)
     # Opaque Google token for this itinerary, needed to open its booking page.
     booking_token: Optional[str] = None
+    # Layovers read from Google's text when the legs themselves aren't known.
+    stated_layovers: list[tuple[str, int]] = Field(default_factory=list)
 
     @property
     def layovers(self) -> list[tuple[str, int]]:
         """(airport, minutes on the ground) for each connection, if legs are known."""
         from app.airports import to_utc
+        if not self.legs:
+            return list(self.stated_layovers)
         out = []
         for a, b in zip(self.legs, self.legs[1:]):
             gap = to_utc(b.depart, b.origin) - to_utc(a.arrive, a.destination)

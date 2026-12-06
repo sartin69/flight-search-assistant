@@ -11,6 +11,7 @@ SerpApiProvider gets the same data through SerpApi's paid API (free plan:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 import time
@@ -21,6 +22,8 @@ import httpx
 from app.airports import AIRLINES
 from app.flights.provider import ProviderError
 from app.models import Cabin, Flight, Leg
+
+log = logging.getLogger(__name__)
 
 _NAME_TO_CODE = {info["name"].lower(): code for code, info in AIRLINES.items()}
 _SEAT = {Cabin.economy: "economy", Cabin.premium_economy: "premium-economy",
@@ -136,8 +139,26 @@ class GoogleFlightsProvider:
         )
         html = fetch_flights_html(query, proxy=self.proxy)
         flights = [self._convert(r, i, cabin, day) for i, r in enumerate(parse_results_html(html))]
+        if not flights:
+            flights = self._rendered_fallback(origin, destination, day, cabin)
         self._cache.put(key, flights)
         return flights
+
+    @staticmethod
+    def _rendered_fallback(origin, destination, day: date, cabin) -> list[Flight]:
+        """Small-airport routes often come back empty until Google's site loads them; read
+        the loaded page with the hidden browser if it's switched on."""
+        from app.flights import cheapest_site
+        if not cheapest_site.enabled():
+            return []
+        from app.flights.browser_results import fetch_rendered
+        from app.flights.links import google_flights_url
+        try:
+            return fetch_rendered(google_flights_url(origin, destination, day, cabin, "AED"),
+                                  origin, destination, day, cabin)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("rendered results fallback failed: %s", exc)
+            return []
 
     @staticmethod
     def _convert(row: dict, index: int, cabin: Cabin, day: date) -> Flight:
