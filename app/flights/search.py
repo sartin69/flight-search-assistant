@@ -1,7 +1,7 @@
 """Apply a FlightQuery to provider results: filter, rank, attach booking links."""
 from __future__ import annotations
 
-from app.flights.currency import from_aed, to_aed
+from app.flights.currency import from_aed, supported, to_aed
 from app.flights.links import google_flights_url
 from app.flights.provider import FlightProvider
 from app.models import Cabin, Flight, FlightQuery, FlightResult, TimeOfDay
@@ -19,7 +19,9 @@ def time_bucket(flight: Flight) -> TimeOfDay:
 
 
 def matches(flight: Flight, q: FlightQuery) -> bool:
-    if q.max_price is not None and flight.price_aed > to_aed(q.max_price, q.currency):
+    # An unsupported currency can't be converted, so its budget isn't applied
+    # (the reply says so) rather than being misread as AED.
+    if q.max_price is not None and supported(q.currency) and flight.price_aed > to_aed(q.max_price, q.currency):
         return False
     if q.time_of_day is not None and time_bucket(flight) != q.time_of_day:
         return False
@@ -50,7 +52,8 @@ def search(provider: FlightProvider, q: FlightQuery, limit: int = 3,
     flights = provider.fetch(q.origin, q.destination, q.depart_date, cabin, q.max_stops,
                              q.checked_bags or 0)
     hits = sorted((f for f in flights if matches(f, q)), key=lambda f: rank_key(f, sort))
-    currency = q.currency or "AED"
+    currency = q.currency if supported(q.currency) else "AED"
+    currency = currency or "AED"
     link = google_flights_url(q.origin, q.destination, q.depart_date, cabin, currency, q.max_stops)
     results = [FlightResult(flight=f, price=round(from_aed(f.price_aed, currency)), currency=currency,
                             booking_url=link) for f in hits[:limit]]

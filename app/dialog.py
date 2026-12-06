@@ -13,6 +13,7 @@ from typing import Callable, Optional
 from app.airports import AIRLINES, city_name
 from app.crm.base import CRM, Lead
 from app.extraction import Extractor
+from app.flights.currency import supported
 from app.flights.links import skyscanner_url
 from app.flights.provider import FlightProvider
 from app.flights.search import search, time_bucket
@@ -186,6 +187,8 @@ class Assistant:
         head = (f"✈️ *{city_name(q.origin)} → {city_name(q.destination)}*, "
                 f"{q.depart_date:%a %d %b}: {total} match(es), top {len(results)}:")
         lines = [head, ""]
+        if q.max_price is not None and not supported(q.currency):
+            lines = [head, f"(I can't convert {q.currency}, so prices are in AED and your budget isn't applied.)", ""]
         for i, r in enumerate(results, 1):
             f = r.flight
             stops = "direct" if f.stops == 0 else f"{f.stops} stop{'s' if f.stops > 1 else ''}" + (

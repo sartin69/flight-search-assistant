@@ -36,3 +36,12 @@ def test_sort_by_price():
     results, _ = search(P, query, limit=5, sort="price")
     prices = [r.price for r in results]
     assert prices == sorted(prices)
+
+
+def test_euro_budget_is_converted_and_unknown_currency_not_misread():
+    base = dict(origin="DXB", destination="LHR", depart_date=date(2026, 12, 20))
+    eur, _ = search(P, FlightQuery(**base, max_price=500, currency="EUR"), limit=50)
+    assert eur and all(r.flight.price_aed <= 500 * 4.2 for r in eur)
+    odd, total = search(P, FlightQuery(**base, max_price=500, currency="XYZ"), limit=50)
+    _, unfiltered = search(P, FlightQuery(**base), limit=50)
+    assert total == unfiltered and odd[0].currency == "AED"

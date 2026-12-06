@@ -51,7 +51,7 @@ Rules:
 - Today is {today} ({weekday}). Resolve relative dates against today. "Friday" and "next Friday" both mean the first Friday after today; "this Friday" on a Friday means today. Dates like 12/1 are day/month.
 - origin/destination: the 3-letter IATA airport code (e.g. {airports}). For a city with several airports, give the city's main international airport (London = LHR, New York = JFK). If unsure of the code, give the city name instead.
 - If the message names a single city with no from/to cue and the assistant was waiting for {awaiting}, put it in that field.
-- max_price: the upper budget as a number; "15k" is 15000. currency: AED, INR, USD, QAR, SAR or GBP; default AED when a budget has no currency.
+- max_price: the upper budget as a number; "15k" is 15000. currency: ISO code such as AED, INR, USD, EUR, GBP, SAR, QAR; default AED when a budget has no currency.
 - time_of_day: morning 05-12, afternoon 12-17, evening 17-21, night 21-05 (red-eye = night).
 - max_stops: 0 for direct/non-stop, 1 for "one stop is fine", etc.
 - airline: IATA code. Known airlines: {airlines}.
@@ -77,7 +77,7 @@ def build_system_prompt(today: date, awaiting: Optional[str]) -> str:
     )
 
 
-PROMPT_VERSION = 2  # bump when SYSTEM changes, so eval caches don't mix prompt versions
+PROMPT_VERSION = 3  # bump when SYSTEM changes, so eval caches don't mix prompt versions
 
 METRO_CODES = {"LON": "LHR", "NYC": "JFK", "PAR": "CDG", "TYO": "HND", "MIL": "MXP", "ROM": "FCO",
                "MOW": "SVO", "WAS": "IAD", "CHI": "ORD", "BJS": "PEK", "SEL": "ICN", "OSA": "KIX",
