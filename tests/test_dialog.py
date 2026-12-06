@@ -120,3 +120,12 @@ def test_separate_tickets_on_request(assistant):
 def test_separate_tickets_need_a_single_date(assistant):
     assistant.handle("u", "Delhi to Dublin 9 dec +/- 1 day")
     assert "one date at a time" in assistant.handle("u", "separate tickets").text
+
+
+def test_after_n_days_moves_the_searched_date(assistant):
+    assistant.handle("u", "Dubai to Moscow 26 dec")
+    assert str(assistant.handle("u", "day after").query.depart_date) == "2026-12-27"
+    assert str(assistant.handle("u", "after 2 days").query.depart_date) == "2026-12-29"
+    assert str(assistant.handle("u", "2 days earlier").query.depart_date) == "2026-12-27"
+    # A new message with a route still counts from today.
+    assert str(assistant.handle("u", "Dubai to Mumbai after 2 days").query.depart_date) == "2026-12-08"
