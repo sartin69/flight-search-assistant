@@ -169,7 +169,9 @@ class GoogleFlightsProvider:
         """Small-airport routes often come back empty until Google's site loads them; read
         the loaded page with the hidden browser if it's switched on."""
         from app.flights import cheapest_site
-        if not cheapest_site.enabled():
+        if not cheapest_site.enabled() or os.getenv("BROWSER_RESULTS", "links").lower() != "list":
+            # Off by default: Google gives automated browsers a different, shorter list than people
+            # see, so those flights often can't be found or booked from the links we give.
             return []
         from app.flights.browser_results import fetch_rendered
         from app.flights.links import google_flights_url

@@ -35,3 +35,21 @@ def test_short_list_note_only_for_browser_rows():
     assert "short list" in Assistant._format(q, [r], 1, "google_flights")
     r.flight = f.model_copy(update={"flight_id": "G-JDHDUB-1"})
     assert "short list" not in Assistant._format(q, [r], 1, "google_flights")
+
+
+def test_operated_by_note_is_not_part_of_the_airline_name():
+    label = LABEL.replace("with Air India and Etihad.", "with Air India and Air France. Operated by HOP!.")
+    f = parse_row_label(label, "JDH", "DUB", date(2027, 1, 11), Cabin.economy, 0)
+    assert f.airline_name == "Air India + Air France"
+
+
+def test_nearby_bigger_airports_same_country():
+    from app.airports import nearby_big_airports
+    assert nearby_big_airports("JDH") == ["JAI", "AMD", "DEL"]   # Karachi is closer than Delhi but abroad
+
+
+def test_browser_rows_are_off_by_default(monkeypatch):
+    from app.flights.google import GoogleFlightsProvider
+    monkeypatch.setenv("CHEAPEST_SITE_BROWSER", "on")
+    monkeypatch.delenv("BROWSER_RESULTS", raising=False)
+    assert GoogleFlightsProvider._rendered_fallback("JDH", "DUB", date(2027, 1, 5), Cabin.economy) == []

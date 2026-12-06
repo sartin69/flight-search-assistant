@@ -171,6 +171,19 @@ def haversine_km(a: str, b: str) -> float | None:
     return 6371 * 2 * math.asin(math.sqrt(h))
 
 
+def nearby_big_airports(code: str, max_km: float = 600, limit: int = 3) -> list[str]:
+    """Well-connected airports (our curated list) in the same country within max_km."""
+    country = AIRPORTS.get(code, {}).get("country")
+    near = []
+    for other in CORE_AIRPORTS:
+        if other == code or AIRPORTS.get(other, {}).get("country") != country:
+            continue
+        km = haversine_km(code, other)
+        if km is not None and km <= max_km:
+            near.append((km, other))
+    return [c for _, c in sorted(near)[:limit]]
+
+
 def to_utc(local, code: str):
     """Convert a naive local time at airport `code` to naive UTC (unchanged if tz unknown)."""
     tz = AIRPORTS.get(code, {}).get("tz")

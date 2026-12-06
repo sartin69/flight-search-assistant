@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from functools import lru_cache
 from typing import Callable, Optional
 
-from app.airports import AIRLINES, city_index, city_name, place_label
+from app.airports import nearby_big_airports, AIRLINES, city_index, city_name, place_label
 from app.crm.base import CRM, Lead
 from app.extraction import Extractor
 from app.flights.currency import supported
@@ -324,9 +324,18 @@ class Assistant:
         # reads straight away, even though its full site finds them a few seconds later.
         link = google_flights_url(q.origin, q.destination, q.depart_date, q.cabin or Cabin.economy,
                                   (q.currency if supported(q.currency) else "AED") or "AED")
-        return ("Google didn't give me ready results for this route and date. For smaller airports it "
-                f"sometimes needs a few more seconds, so here's the full Google Flights search: {link}\n"
-                "Or try a nearby bigger airport, or another date.")
+        lines = [f"Google doesn't give me reliable results for {place_label(q.origin)} → "
+                 f"{place_label(q.destination)} on {q.depart_date:%a %d %b}. For routes from smaller "
+                 "airports it only shows its full list to people, not to automated tools like me, so I "
+                 "won't guess. Open the full list yourself:",
+                 f"Google Flights: {link}",
+                 f"Skyscanner: {skyscanner_url(q.origin, q.destination, q.depart_date)}"]
+        near = [c for c in nearby_big_airports(q.origin) if c != q.destination]
+        if near:
+            first = place_label(near[0]).split(" (")[0]
+            lines.append(f"\nOr I can search from a nearby bigger airport: "
+                         f"{', '.join(place_label(c) for c in near)}. Reply e.g. *from {first} instead*.")
+        return "\n".join(lines)
 
     @staticmethod
     def _format(q: FlightQuery, results: list[FlightResult], total: int, provider: Optional[str],
