@@ -49,6 +49,10 @@ class Reply:
     provider: Optional[str] = None
 
 
+def _hm(minutes: int) -> str:
+    return f"{minutes // 60}h{minutes % 60:02d}"
+
+
 def _is(text: str, pattern: str) -> bool:
     return re.search(pattern, text) is not None
 
@@ -214,13 +218,19 @@ class Assistant:
             f = r.flight
             stops = "direct" if f.stops == 0 else f"{f.stops} stop{'s' if f.stops > 1 else ''}" + (
                 f" via {', '.join(place_label(c.strip()) for c in f.via.split(','))}" if f.via else "")
+            if f.stops and len(f.layovers) == f.stops:
+                stops = ("🛬 Layover " if f.stops == 1 else "🛬 Layovers ") + " + ".join(
+                    f"{_hm(m)} in {place_label(code)}" + (" ⚠️ tight" if m < 60 else " ⚠️ long" if m > 480 else "")
+                    for code, m in f.layovers)
+            elif f.stops == 0:
+                stops = "Direct"
             hours, mins = divmod(f.duration_minutes, 60)
             days_later = (f.arrive.date() - f.depart.date()).days
             plus = f" (+{days_later} day)" if days_later == 1 else f" (+{days_later} days)" if days_later > 1 else ""
             lines.append(f"*{i}.* " + (f"{f.depart:%a %d %b} · " if multi else "") +
                          f"{f.airline_name} {f.flight_number}".rstrip() +
-                         f" · {f.depart:%H:%M}→{f.arrive:%H:%M}{plus} · {hours}h{mins:02d} total · {stops} · "
-                         f"*{r.price:,.0f} {r.currency}*")
+                         f" · {f.depart:%H:%M}→{f.arrive:%H:%M}{plus}\n"
+                         f"    ⏱ Total trip {hours}h{mins:02d} · {stops} · *{r.price:,.0f} {r.currency}*")
         if q.checked_bags and not all(r.flight.bags_included for r in results):
             lines += ["", f"🧳 You asked for {q.checked_bags} checked bag(s). Google doesn't show bag fees for "
                           "every fare, so check the airline's fare options before booking."]

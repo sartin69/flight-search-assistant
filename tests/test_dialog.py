@@ -62,5 +62,14 @@ def test_airport_codes_are_spelled_out(assistant):
 
 def test_total_travel_time_shown(assistant):
     reply = assistant.handle("u", "Delhi to London 20 dec")
-    assert all(f"{r.flight.duration_minutes // 60}h{r.flight.duration_minutes % 60:02d} total" in reply.text
+    assert all(f"Total trip {r.flight.duration_minutes // 60}h{r.flight.duration_minutes % 60:02d}" in reply.text
                for r in reply.results)
+
+
+def test_layover_time_shown_separately(assistant):
+    from app.models import Flight
+    reply = assistant.handle("u", "Delhi to Dublin 9 dec, 1 stop")
+    with_legs = [r for r in reply.results if r.flight.stops == 1 and r.flight.layovers]
+    assert with_legs
+    code, minutes = with_legs[0].flight.layovers[0]
+    assert f"Layover {minutes // 60}h{minutes % 60:02d} in" in reply.text and f"({code})" in reply.text

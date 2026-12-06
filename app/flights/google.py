@@ -20,7 +20,7 @@ import httpx
 
 from app.airports import AIRLINES
 from app.flights.provider import ProviderError
-from app.models import Cabin, Flight
+from app.models import Cabin, Flight, Leg
 
 _NAME_TO_CODE = {info["name"].lower(): code for code, info in AIRLINES.items()}
 _SEAT = {Cabin.economy: "economy", Cabin.premium_economy: "premium-economy",
@@ -80,6 +80,7 @@ def parse_results_html(html: str) -> list[dict]:
                         "arrive": datetime(*leg[21], ah or 0, am or 0),
                         "airline": info[0] if info else None,
                         "number": f"{info[0]}{info[1]}" if len(info) > 1 else "",
+                        "aircraft": leg[17] if len(leg) > 17 and isinstance(leg[17], str) else None,
                     })
                 key = tuple((l["number"], l["depart"]) for l in parsed_legs)
                 if key in seen:
@@ -140,6 +141,8 @@ class GoogleFlightsProvider:
             depart=legs[0]["depart"], arrive=legs[-1]["arrive"], stops=len(legs) - 1,
             via=", ".join(l["to"] for l in legs[:-1]) or None,
             cabin=cabin, price_aed=row["price"],
+            legs=[Leg(flight_number=l["number"], origin=l["from"], destination=l["to"], depart=l["depart"],
+                      arrive=l["arrive"], aircraft=l.get("aircraft")) for l in legs],
         )
 
 
@@ -184,6 +187,11 @@ class SerpApiProvider:
                 stops=len(legs) - 1,
                 via=", ".join(l["arrival_airport"]["id"] for l in legs[:-1]) or None,
                 cabin=cabin, price_aed=float(item["price"]),
+                legs=[Leg(flight_number=l.get("flight_number", ""), origin=l["departure_airport"]["id"],
+                          destination=l["arrival_airport"]["id"],
+                          depart=datetime.strptime(l["departure_airport"]["time"], fmt),
+                          arrive=datetime.strptime(l["arrival_airport"]["time"], fmt),
+                          aircraft=l.get("airplane")) for l in legs],
             ))
         self._cache.put(key, flights)
         return flights
