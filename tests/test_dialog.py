@@ -91,3 +91,31 @@ def test_pick_shows_flight_details(assistant):
     assert "is low" in text and "booking?tfs=x" in text
     assert "fare & refund rules" in text or "check the airline's website" in text
     assert chosen.flight.flight_number.split(" / ")[0] in text
+
+
+def test_separate_tickets_on_request(assistant):
+    from datetime import datetime
+    from app.models import Flight
+
+    real_fetch = assistant.provider.fetch
+
+    def fetch(o, d, day, cabin, max_stops=None, bags=0):
+        if (o, d) == ("DEL", "DUB"):   # only an expensive one-ticket option
+            return [Flight(flight_id="x", airline="AI", airline_name="Air India", flight_number="AI1", origin="DEL",
+                           destination="DUB", depart=datetime(2026, 12, 9, 8), arrive=datetime(2026, 12, 9, 20),
+                           stops=1, price_aed=5000)]
+        if d == "DUB" or o == "DEL":
+            return real_fetch(o, d, day, cabin, max_stops, bags)
+        return []
+
+    assistant.provider.fetch = fetch
+    first = assistant.handle("u", "Delhi to Dublin 9 dec")
+    assert "separate tickets" not in first.text.lower()          # off by default
+    reply = assistant.handle("u", "show separate tickets")
+    assert "Cheaper with separate tickets" in reply.text and "Book flight 2" in reply.text
+    assert "owes you nothing" in reply.text
+
+
+def test_separate_tickets_need_a_single_date(assistant):
+    assistant.handle("u", "Delhi to Dublin 9 dec +/- 1 day")
+    assert "one date at a time" in assistant.handle("u", "separate tickets").text
