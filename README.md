@@ -40,7 +40,7 @@ Extraction accuracy is measured on 40 hand-labelled messages, plus a 12-message 
 
 | Extractor | Main set (40): field accuracy | Main set: whole query exact | Held-out (12): field accuracy | Held-out: whole query exact |
 |---|---:|---:|---:|---:|
-| Rule parser (offline) | 99.4% | 95% | 89.8% | 25% |
+| Rule parser (offline) | 99.4% | 95% | 90.7% | 33% |
 | LLM | run `python -m eval.run_eval --provider groq` | | | |
 
 What this shows: the rule parser is reliable on well-formed requests but fragile on real chat language. That gap is why the LLM path exists, and the eval lets you measure it instead of assuming it.
