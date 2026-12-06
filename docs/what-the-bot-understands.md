@@ -34,7 +34,7 @@ The bot remembers each person's search, so a follow-up only changes what it ment
 | "evening instead", "under 700", "on Saturday" | Changes just that filter |
 | "earlier" / "later" | Moves the time-of-day band |
 | "day after" / "day before" | Every searched date moves by 1 day |
-| "after 2 days", "3 days later", "2 days earlier" (as a follow-up) | Moves the searched date by that many days (a new request like "Dubai to Mumbai after 2 days" still counts from today) |
+| "after 2 days", "3 days later", "2 days earlier" (as a follow-up) | Counts from the date you asked for: "26 dec" → "day after" → "after 2 days" gives 28 Dec (a new request like "Dubai to Mumbai after 2 days" still counts from today) |
 | "any time", "stops are fine", "any airline", "no budget" | Removes that filter |
 | "Doha to Delhi tomorrow" (a new route) | Starts a fresh search |
 | "1", "option 2", "second one", "book 3" | Picks a flight, saves a lead, sends the booking link |
