@@ -140,3 +140,8 @@ def test_misspelled_commands_still_work(assistant):
     assert fix_typos("pune to latur") == "pune to latur"      # place names are left alone
     assistant.handle("u", "Delhi to Dublin 9 dec")
     assert "separate tickets" in assistant.handle("u", "seperate tickets").text.lower()
+
+
+def test_misspelt_month_is_not_read_as_this_month(assistant):
+    reply = assistant.handle("m1", "flight from jodhpur to abu dhabi on 9th janaury")
+    assert "09 Jan" in reply.text and "Dec" not in reply.text.split("\n")[0]
