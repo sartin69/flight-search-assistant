@@ -73,3 +73,24 @@ def test_app_never_wires_a_fake_provider(monkeypatch):
         monkeypatch.setenv("FLIGHT_PROVIDER", name)
         chain = build_provider()
         assert all(p.name in ("google_flights", "serpapi") for p in chain.providers)
+
+
+def test_best_ranking_pushes_very_long_trips_down():
+    from datetime import datetime, timedelta
+    from app.flights.search import rank_key
+    from app.models import Flight, Leg
+
+    def trip(price, hours, layover_h=0):
+        dep = datetime(2026, 12, 9, 8, 0)
+        arr = dep + timedelta(hours=hours)
+        legs = []
+        if layover_h:
+            mid = dep + timedelta(hours=2)
+            legs = [Leg(origin="DEL", destination="DOH", depart=dep, arrive=mid),
+                    Leg(origin="DOH", destination="DUB", depart=mid + timedelta(hours=layover_h), arrive=arr)]
+        return Flight(flight_id=str(price), airline="QR", airline_name="Qatar", flight_number="", origin="DEL",
+                      destination="DUB", depart=dep, arrive=arr, stops=1 if layover_h else 0,
+                      price_aed=price, legs=legs)
+
+    quick, cheap_slow = trip(1900, 14), trip(1714, 39, layover_h=20)
+    assert rank_key(quick, "best") < rank_key(cheap_slow, "best")

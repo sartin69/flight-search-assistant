@@ -43,8 +43,10 @@ def rank_key(flight: Flight, sort: str):
         return (flight.duration_minutes, flight.price_aed)
     if sort == "departure":
         return (flight.depart, flight.price_aed)
-    # Default "best": price, with a small penalty per stop and per hour of travel.
-    return (flight.price_aed + flight.stops * 60 + flight.duration_minutes * 0.3,)
+    # Default "best": price plus a cost for each stop, each hour of travel (~40 AED)
+    # and very long layovers, so a 39-hour trip doesn't win just by being cheap.
+    long_layovers = sum(1 for _, m in flight.layovers if m > 480)
+    return (flight.price_aed + flight.stops * 60 + flight.duration_minutes * 0.66 + long_layovers * 250,)
 
 
 def search(provider: FlightProvider, q: FlightQuery, limit: int = 3, sort: str = "best",
@@ -83,7 +85,13 @@ def search(provider: FlightProvider, q: FlightQuery, limit: int = 3, sort: str =
             continue  # one date failed; the others still answer
         link = google_flights_url(q.origin, q.destination, day, cabin, currency, q.max_stops)
         hits.extend((f, link) for f in flights if matches(f, q))
-    hits.sort(key=lambda h: rank_key(h[0], sort))
+    if sort == "best" and hits:
+        # Trips over twice as long as the fastest match (and 6+ hours longer) go last.
+        fastest = min(f.duration_minutes for f, _ in hits)
+        slow = lambda f: f.duration_minutes > max(2 * fastest, fastest + 360)  # noqa: E731
+        hits.sort(key=lambda h: (slow(h[0]), rank_key(h[0], sort)))
+    else:
+        hits.sort(key=lambda h: rank_key(h[0], sort))
     results = [FlightResult(flight=f, price=round(from_aed(f.price_aed, currency)), currency=currency,
                             booking_url=link) for f, link in hits[:limit]]
     return results, len(hits)
