@@ -125,7 +125,9 @@ def test_separate_tickets_need_a_single_date(assistant):
 def test_after_n_days_moves_the_searched_date(assistant):
     assistant.handle("u", "Dubai to Moscow 26 dec")
     assert str(assistant.handle("u", "day after").query.depart_date) == "2026-12-27"
-    assert str(assistant.handle("u", "after 2 days").query.depart_date) == "2026-12-29"
-    assert str(assistant.handle("u", "2 days earlier").query.depart_date) == "2026-12-27"
+    # Counted from the date asked for (26 Dec), not stacked on earlier shifts.
+    assert str(assistant.handle("u", "after 2 days").query.depart_date) == "2026-12-28"
+    assert str(assistant.handle("u", "after 4 days").query.depart_date) == "2026-12-30"
+    assert str(assistant.handle("u", "2 days earlier").query.depart_date) == "2026-12-24"
     # A new message with a route still counts from today.
     assert str(assistant.handle("u", "Dubai to Mumbai after 2 days").query.depart_date) == "2026-12-08"

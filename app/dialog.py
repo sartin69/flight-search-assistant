@@ -41,6 +41,9 @@ class Session:
     last_results: list[FlightResult] = field(default_factory=list)
     split: bool = False   # user asked for separate-ticket (self-transfer) options
     shifted: bool = False  # this message moved the searched date(s)
+    # The date(s) the user last asked for. "after 2 days" counts from here, so
+    # "26 dec" -> "day after" -> "after 2 days" gives 28 Dec, not 29.
+    anchor: Optional[tuple] = None
 
 
 @dataclass
@@ -125,6 +128,8 @@ class Assistant:
                 and (update.origin, update.destination) != (s.query.origin, s.query.destination)):
             s.query, s.sort, s.split = FlightQuery(), "best", False   # brand-new route = new search
         s.query = s.query.merged_with(update)
+        if update.depart_date is not None:
+            s.anchor = (s.query.depart_date, tuple(s.query.alt_dates or ()))
         for code in unassigned:
             slot = s.awaiting if s.awaiting in ("origin", "destination") else None
             slot = slot or next((f for f in ("destination", "origin") if getattr(s.query, f) is None), None)
@@ -200,8 +205,10 @@ class Assistant:
             q.max_price, changed = None, True
         shift = _date_shift(text) if q.depart_date else None
         if shift:
-            # "after 2 days", "3 days later", "2 days earlier" once a date is set move that
-            # date; they aren't counted from today.
+            # "after 2 days", "3 days later", "2 days earlier" once a date is set count from
+            # the date the user asked for, not from today and not from earlier shifts.
+            if s.anchor:
+                q.depart_date, q.alt_dates = s.anchor[0], list(s.anchor[1]) if s.anchor[1] else None
             q.shift_dates(shift)
             s.shifted, changed = True, True
         elif q.depart_date and _is(text, r"\b(day before|a day earlier)\b"):
