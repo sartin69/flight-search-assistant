@@ -38,6 +38,7 @@ class FlightQuery(BaseModel):
     max_stops: Optional[int] = Field(None, ge=0, le=2)
     airline: Optional[str] = Field(None, description="IATA airline code, e.g. EK")
     cabin: Optional[Cabin] = None
+    checked_bags: Optional[int] = Field(None, ge=0, le=2, description="Checked bags to price in")
 
     REQUIRED: ClassVar[tuple[str, ...]] = ("origin", "destination", "depart_date")
 
@@ -67,6 +68,8 @@ class Flight(BaseModel):
     cabin: Cabin = Cabin.economy
     price_aed: float
     seats_left: int = 9
+    # True when price_aed already includes the requested checked bags.
+    bags_included: bool = False
 
     @property
     def duration_minutes(self) -> int:

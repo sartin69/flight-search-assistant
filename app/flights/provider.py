@@ -19,7 +19,7 @@ class FlightProvider(Protocol):
     name: str
 
     def fetch(self, origin: str, destination: str, day: date, cabin: Cabin,
-              max_stops: int | None = None) -> list[Flight]: ...
+              max_stops: int | None = None, checked_bags: int = 0) -> list[Flight]: ...
 
 
 class ChainProvider:
@@ -31,10 +31,10 @@ class ChainProvider:
         self.providers = providers
         self.last_used: str | None = None
 
-    def fetch(self, origin, destination, day, cabin, max_stops=None) -> list[Flight]:
+    def fetch(self, origin, destination, day, cabin, max_stops=None, checked_bags=0) -> list[Flight]:
         for provider in self.providers:
             try:
-                flights = provider.fetch(origin, destination, day, cabin, max_stops)
+                flights = provider.fetch(origin, destination, day, cabin, max_stops, checked_bags)
             except Exception as exc:  # noqa: BLE001 - any provider failure falls through
                 log.warning("provider %s failed: %s", provider.name, exc)
                 continue

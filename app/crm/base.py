@@ -34,7 +34,8 @@ class Lead:
         if q.max_price:
             lines.append(f"Budget: under {q.max_price:g} {q.currency or 'AED'}")
         for label, value in (("Time of day", q.time_of_day), ("Max stops", q.max_stops),
-                             ("Airline", q.airline), ("Cabin", q.cabin)):
+                             ("Airline", q.airline), ("Cabin", q.cabin),
+                             ("Checked bags", q.checked_bags)):
             if value is not None:
                 lines.append(f"{label}: {getattr(value, 'value', value)}")
         if self.selected:

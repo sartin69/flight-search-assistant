@@ -194,6 +194,11 @@ class Assistant:
             lines.append(f"*{i}.* {f.airline_name} {f.flight_number}".rstrip() +
                          f" · {f.depart:%H:%M}→{f.arrive:%H:%M} · {hours}h{mins:02d} · {stops} · "
                          f"*{r.price:,.0f} {r.currency}*")
+        if q.checked_bags and not all(r.flight.bags_included for r in results):
+            lines += ["", f"🧳 You asked for {q.checked_bags} checked bag(s). Google doesn't show bag fees for "
+                          "every fare, so check the airline's fare options before booking."]
+        elif q.checked_bags:
+            lines += ["", f"🧳 Prices include an estimated fee for {q.checked_bags} checked bag(s)."]
         lines += ["", f"Compare & book: {results[0].booking_url}",
                   f"Skyscanner: {skyscanner_url(q.origin, q.destination, q.depart_date)}"]
         if provider == "synthetic":
