@@ -64,6 +64,14 @@ If something is missing, it asks: "I want to fly to Delhi" → *"Where are you f
 | "Need to reach Karachi from Dubai by tonight" | night | blank |
 | "…Friday the 18th, late evening" | evening | night |
 
+**Seen in live checks on 6 Dec (outside the eval):**
+
+| Message | Expected | Gemini gave |
+|---|---|---|
+| "New York to Paris on 12/1" | 12 Jan (day/month) | 1 Dec 2027 |
+| "somewhere warm in january" | (no destination) | a month, not a date; the bot asks where you're flying from |
+| "frm dubaii to bangalor 20 dec" while Gemini was busy (503) | DXB → BLR | rule fallback found only the date, so the bot asked for the route |
+
 **Rule parser only:** typos, Hinglish words for dates ("kal"), holidays ("Christmas", "new year"), "the 14th" without a month, "15.12", "before noon", negations ("not Emirates" → Emirates).
 
 **Neither engine (no filter exists for it):**
