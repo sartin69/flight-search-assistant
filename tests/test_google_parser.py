@@ -47,7 +47,8 @@ def test_converts_to_flights():
     f = GoogleFlightsProvider._convert(rows[2], 2, Cabin.economy, date(2027, 1, 5))
     assert (f.airline, f.flight_number, f.stops, f.via) == ("6E", "6E471 / 6E1465", 1, "HYD")
     direct = GoogleFlightsProvider._convert(rows[0], 0, Cabin.economy, date(2027, 1, 5))
-    assert direct.stops == 0 and direct.airline == "IX" and direct.duration_minutes == 145
+    assert direct.stops == 0 and direct.airline == "IX"
+    assert direct.duration_minutes == 235  # 22:55 IST -> 01:20 GST is 3h55, not 2h25
 
 
 def test_missing_data_script_raises():

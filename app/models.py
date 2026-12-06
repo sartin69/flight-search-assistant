@@ -55,6 +55,8 @@ class FlightQuery(BaseModel):
 
 
 class Flight(BaseModel):
+    """Times are local to each airport, as airlines and Google show them."""
+
     flight_id: str
     airline: str          # IATA code
     airline_name: str
@@ -73,7 +75,9 @@ class Flight(BaseModel):
 
     @property
     def duration_minutes(self) -> int:
-        return int((self.arrive - self.depart).total_seconds() // 60)
+        from app.airports import to_utc
+        delta = to_utc(self.arrive, self.destination) - to_utc(self.depart, self.origin)
+        return int(delta.total_seconds() // 60)
 
 
 class FlightResult(BaseModel):

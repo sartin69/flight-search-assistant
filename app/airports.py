@@ -109,7 +109,7 @@ def _load_world() -> dict[str, dict]:
         if len(code) != 3 or not a.get("city") or any(w in name.lower() for w in _SKIP_NAMES):
             continue
         airports[code] = {"city": a["city"], "country": a["country"], "name": name,
-                          "lat": a.get("lat"), "lon": a.get("lon"), "aliases": []}
+                          "lat": a.get("lat"), "lon": a.get("lon"), "tz": a.get("tz"), "aliases": []}
     for code, info in CORE_AIRPORTS.items():
         airports.setdefault(code, {"name": info["city"], "lat": None, "lon": None})
         airports[code].update(city=info["city"], country=info["country"], aliases=list(info["aliases"]))
@@ -168,6 +168,31 @@ def haversine_km(a: str, b: str) -> float | None:
     lat1, lon1, lat2, lon2 = map(math.radians, (pa["lat"], pa["lon"], pb["lat"], pb["lon"]))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+def to_utc(local, code: str):
+    """Convert a naive local time at airport `code` to naive UTC (unchanged if tz unknown)."""
+    tz = AIRPORTS.get(code, {}).get("tz")
+    if not tz:
+        return local
+    try:
+        from zoneinfo import ZoneInfo
+        from datetime import timezone
+        return local.replace(tzinfo=ZoneInfo(tz)).astimezone(timezone.utc).replace(tzinfo=None)
+    except Exception:  # missing tz database (pip install tzdata on Windows)
+        return local
+
+
+def from_utc(utc, code: str):
+    tz = AIRPORTS.get(code, {}).get("tz")
+    if not tz:
+        return utc
+    try:
+        from zoneinfo import ZoneInfo
+        from datetime import timezone
+        return utc.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(tz)).replace(tzinfo=None)
+    except Exception:
+        return utc
 
 
 def city_name(code: str | None) -> str:
