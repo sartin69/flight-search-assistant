@@ -34,8 +34,9 @@ CURRENCY_WORDS = {
     "inr": "INR", "rs": "INR", "rs.": "INR", "rupees": "INR", "rupee": "INR", "₹": "INR",
     "usd": "USD", "$": "USD", "dollars": "USD", "dollar": "USD", "bucks": "USD",
     "qar": "QAR", "riyals": "SAR", "sar": "SAR", "gbp": "GBP", "£": "GBP", "pounds": "GBP",
+    "eur": "EUR", "€": "EUR", "euro": "EUR", "euros": "EUR",
 }
-_CUR = r"(aed|dhs|dh|dirhams?|inr|rs\.?|rupees?|₹|usd|\$|dollars?|bucks|qar|sar|riyals|gbp|£|pounds)"
+_CUR = r"(aed|dhs|dh|dirhams?|inr|rs\.?|rupees?|₹|usd|\$|dollars?|bucks|qar|sar|riyals|gbp|£|pounds|eur|€|euros?)"
 _NUM = r"(\d[\d,]*(?:\.\d+)?)\s*(k)?"
 _BUDGET_KW = (r"(?:under|below|less than|lower than|cheaper than|max(?:imum)?|at most|up ?to|"
               r"within|budget(?: of| is|:)?|no more than|not more than|not over|<|<=|for)")
