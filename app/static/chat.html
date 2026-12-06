@@ -18,8 +18,11 @@
 const log=document.getElementById('log'),f=document.getElementById('f'),t=document.getElementById('t');
 const uid='web-'+Math.random().toString(36).slice(2,8);
 function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-function fmt(s){return esc(s).replace(/\*(.+?)\*/g,'<b>$1</b>').replace(/_(.+?)_/g,'<i>$1</i>')
-  .replace(/(https?:\/\/\S+)/g,'<a href="$1" target="_blank" rel="noopener">link</a>')}
+// Links are cut out before *bold*/_italic_ formatting: booking links contain
+// underscores (e.g. B_LOCATION_1, tfs=...___), which must not become <i> tags.
+function fmt(s){return s.split(/(https?:\/\/\S+)/g).map((part,i)=> i%2
+  ? '<a href="'+esc(part).replace(/"/g,'&quot;')+'" target="_blank" rel="noopener">link</a>'
+  : esc(part).replace(/\*(.+?)\*/g,'<b>$1</b>').replace(/_(.+?)_/g,'<i>$1</i>')).join('')}
 function add(text,cls,meta){const d=document.createElement('div');d.className='m '+cls;d.innerHTML=fmt(text)+
   (meta?'<div class="meta">'+esc(meta)+'</div>':'');log.appendChild(d);log.scrollTop=log.scrollHeight}
 f.onsubmit=async e=>{e.preventDefault();const msg=t.value.trim();if(!msg)return;t.value='';add(msg,'u');
