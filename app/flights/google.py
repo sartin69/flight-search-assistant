@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from datetime import date, datetime
 
@@ -94,10 +95,11 @@ def parse_results_html(html: str) -> list[dict]:
 class GoogleFlightsProvider:
     name = "google_flights"
 
-    def __init__(self, proxy: str | None = None, min_interval_s: float = 3.0):
+    def __init__(self, proxy: str | None = None, min_interval_s: float = 1.0):
         self.proxy = proxy or os.getenv("GOOGLE_FLIGHTS_PROXY") or None
         self.min_interval_s = min_interval_s
         self._last_call = 0.0
+        self._lock = threading.Lock()   # flexible-date searches fetch dates in parallel
         self._cache = _TTLCache()
 
     def fetch(self, origin, destination, day: date, cabin=Cabin.economy, max_stops=None,
@@ -110,10 +112,11 @@ class GoogleFlightsProvider:
         except ImportError as exc:
             raise ProviderError("fast-flights not installed") from exc
 
-        wait = self.min_interval_s - (time.time() - self._last_call)
-        if wait > 0:
-            time.sleep(wait)  # be polite: at most one request every few seconds
-        self._last_call = time.time()
+        with self._lock:  # be polite: requests start at least min_interval_s apart
+            wait = self.min_interval_s - (time.time() - self._last_call)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_call = time.time()
 
         query = create_query(
             flights=[GFQuery(date=day.isoformat(), from_airport=origin, to_airport=destination)],
