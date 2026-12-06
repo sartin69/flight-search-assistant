@@ -50,3 +50,11 @@ def test_gibberish_after_search(assistant):
 def test_checked_bag_note(assistant):
     reply = assistant.handle("u", "Jaipur to Dubai on 5 jan with a checked bag")
     assert reply.query.checked_bags == 1 and "checked bag" in reply.text
+
+
+def test_airport_codes_are_spelled_out(assistant):
+    reply = assistant.handle("u", "Dubai to London 20 dec")
+    assert "Dubai (DXB) → London Heathrow (LHR)" in reply.text
+    for r in reply.results:
+        if r.flight.via:
+            assert f"({r.flight.via.split(',')[0].strip()})" in reply.text
