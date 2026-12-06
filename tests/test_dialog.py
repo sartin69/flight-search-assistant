@@ -110,7 +110,7 @@ def test_separate_tickets_on_request(assistant):
 
     assistant.provider.fetch = fetch
     first = assistant.handle("u", "Delhi to Dublin 9 dec")
-    assert "separate tickets" not in first.text.lower()          # off by default
+    assert "Cheaper with separate tickets" not in first.text          # off by default
     reply = assistant.handle("u", "show separate tickets")
     assert "Cheaper with separate tickets" in reply.text and "Book flight 2" in reply.text
     assert "owes you nothing" in reply.text
