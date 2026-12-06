@@ -56,3 +56,39 @@ def test_missing_data_script_raises():
     from app.flights.provider import ProviderError
     with pytest.raises(ProviderError):
         parse_results_html("<html>consent</html>")
+
+
+def test_serpapi_booking_info(monkeypatch):
+    from datetime import datetime
+    import httpx
+    from app.flights.google import SerpApiProvider
+    from app.models import Flight, Leg
+
+    search = {"best_flights": [{"flights": [{"flight_number": "BA 136"}, {"flight_number": "BA 834"}],
+                                "booking_token": "tok"}],
+              "price_insights": {"lowest_price": 1846, "price_level": "low", "typical_price_range": [1900, 3600]}}
+    booking = {"booking_options": [
+        {"together": {"book_with": "British Airways", "price": 1907, "airline": True,
+                      "booking_request": {"url": "https://www.google.com/travel/clk/f", "post_data": "u=a"}}},
+        {"together": {"book_with": "EaseMyTrip", "price": 1846, "baggage_prices": ["1 free carry-on",
+                      "1st checked bag: 150"], "extensions": ["No refunds"],
+                      "booking_request": {"url": "https://www.google.com/travel/clk/f", "post_data": "u=b"}}}]}
+
+    class Resp:
+        def __init__(self, body): self.body = body
+        def raise_for_status(self): pass
+        def json(self): return self.body
+
+    monkeypatch.setattr(httpx, "get", lambda url, params, timeout: Resp(booking if "booking_token" in params else search))
+    legs = [Leg(flight_number="BA136", carrier="BA", number="136", origin="DEL", destination="LHR",
+                depart=datetime(2026, 12, 9, 7, 30), arrive=datetime(2026, 12, 9, 11, 55)),
+            Leg(flight_number="BA834", carrier="BA", number="834", origin="LHR", destination="DUB",
+                depart=datetime(2026, 12, 9, 15, 25), arrive=datetime(2026, 12, 9, 16, 55))]
+    f = Flight(flight_id="x", airline="BA", airline_name="British Airways", flight_number="BA136 / BA834",
+               origin="DEL", destination="DUB", depart=legs[0].depart, arrive=legs[1].arrive, stops=1,
+               price_aed=1907, legs=legs)
+    info = SerpApiProvider(api_key="test").booking_info(f, "AED")
+    cheapest = min(info.sellers, key=lambda s: s.price)
+    assert cheapest.name == "EaseMyTrip" and cheapest.url.endswith("?u=b")
+    assert info.bags == "1 free carry-on · 1st checked bag: 150" and info.refund == "No refunds"
+    assert info.price_insight == "AED 1,846 is low for this trip; it usually costs AED 1,900–3,600"

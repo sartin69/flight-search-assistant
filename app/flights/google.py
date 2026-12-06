@@ -61,6 +61,11 @@ def parse_results_html(html: str) -> list[dict]:
         return []
     payload = json.loads(body)
     rows, seen = [], set()
+    # payload[11]: [[airline code, name, official baggage-policy URL], ...]
+    baggage = {}
+    for entry in (payload[11] if len(payload) > 11 and isinstance(payload[11], list) else []):
+        if isinstance(entry, list) and len(entry) > 2 and isinstance(entry[0], str) and isinstance(entry[2], str):
+            baggage[entry[0]] = entry[2]
     for section in (2, 3):
         block = payload[section][0] if len(payload) > section and payload[section] else None
         for item in block or []:
@@ -81,13 +86,18 @@ def parse_results_html(html: str) -> list[dict]:
                         "airline": info[0] if info else None,
                         "number": f"{info[0]}{info[1]}" if len(info) > 1 else "",
                         "aircraft": leg[17] if len(leg) > 17 and isinstance(leg[17], str) else None,
+                        "legroom": leg[14] if len(leg) > 14 and isinstance(leg[14], str) else None,
+                        "carrier": info[0] if info else None,
+                        "num": str(info[1]) if len(info) > 1 else None,
                     })
                 key = tuple((l["number"], l["depart"]) for l in parsed_legs)
                 if key in seen:
                     continue
                 seen.add(key)
+                carriers = {l["carrier"] for l in parsed_legs if l["carrier"]}
                 rows.append({"price": float(price), "airlines": item[0][1] or [], "legs": parsed_legs,
-                             "best": section == 2})
+                             "best": section == 2,
+                             "baggage_urls": {c: u for c, u in baggage.items() if c in carriers}})
             except (IndexError, TypeError, ValueError, KeyError):
                 continue
     return rows
@@ -141,8 +151,10 @@ class GoogleFlightsProvider:
             depart=legs[0]["depart"], arrive=legs[-1]["arrive"], stops=len(legs) - 1,
             via=", ".join(l["to"] for l in legs[:-1]) or None,
             cabin=cabin, price_aed=row["price"],
-            legs=[Leg(flight_number=l["number"], origin=l["from"], destination=l["to"], depart=l["depart"],
-                      arrive=l["arrive"], aircraft=l.get("aircraft")) for l in legs],
+            legs=[Leg(flight_number=l["number"], carrier=l.get("carrier"), number=l.get("num"), origin=l["from"],
+                      destination=l["to"], depart=l["depart"], arrive=l["arrive"], aircraft=l.get("aircraft"),
+                      legroom=l.get("legroom")) for l in legs],
+            baggage_urls=row.get("baggage_urls") or {},
         )
 
 
@@ -195,3 +207,68 @@ class SerpApiProvider:
             ))
         self._cache.put(key, flights)
         return flights
+
+    # ---- details for one picked flight (2 SerpApi searches; cached ones are free) ----
+    def booking_info(self, flight: Flight, currency: str = "AED"):
+        """Sellers with prices and links, bag allowance/fees, refund notes and
+        Google's price insight for one itinerary, via SerpApi's documented
+        booking_token flow. None when no key is set or the flight isn't found."""
+        from app.flights.details import BookingInfo, Seller
+
+        if not self.api_key or not flight.legs:
+            return None
+        day = flight.depart.date().isoformat()
+        base = {"engine": "google_flights", "departure_id": flight.origin, "arrival_id": flight.destination,
+                "outbound_date": day, "type": 2, "currency": currency, "hl": "en",
+                "travel_class": self._CLASS.get(flight.cabin, 1), "api_key": self.api_key}
+        search = httpx.get(self.URL, params=base, timeout=30)
+        search.raise_for_status()
+        data = search.json()
+        wanted = [_norm_flight_no(l.flight_number) for l in flight.legs]
+        token = None
+        for item in data.get("best_flights", []) + data.get("other_flights", []):
+            numbers = [_norm_flight_no(l.get("flight_number", "")) for l in item.get("flights") or []]
+            if numbers == wanted:
+                token = item.get("booking_token")
+                break
+        insight = _price_insight(data.get("price_insights"), currency)
+        if not token:
+            return BookingInfo(price_insight=insight) if insight else None
+        resp = httpx.get(self.URL, params={**base, "booking_token": token}, timeout=30)
+        resp.raise_for_status()
+        booking = resp.json()
+        sellers, bags, refund = [], None, None
+        for option in booking.get("booking_options", []):
+            part = option.get("together") or option.get("departing") or {}
+            if part.get("price") is None:
+                continue
+            req = part.get("booking_request") or {}
+            url = req.get("url")
+            if url and req.get("post_data"):
+                url = f"{url}?{req['post_data']}"
+            sellers.append(Seller(name=part.get("book_with", "?"), price=float(part["price"]), url=url,
+                                  is_airline=bool(part.get("airline"))))
+        if sellers:
+            cheapest_option = min((o.get("together") or o.get("departing") or {} for o in
+                                   booking.get("booking_options", [])), key=lambda p: p.get("price") or 1e12)
+            bag_list = cheapest_option.get("baggage_prices") or []
+            bags = " · ".join(bag_list) or None
+            notes = [e for e in cheapest_option.get("extensions") or [] if "refund" in e.lower()]
+            refund = notes[0] if notes else None
+        return BookingInfo(sellers=sellers, bags=bags, price_insight=insight, refund=refund)
+
+
+def _norm_flight_no(text: str) -> str:
+    return (text or "").replace(" ", "").upper()
+
+
+def _price_insight(data, currency: str):
+    if not data or data.get("lowest_price") is None:
+        return None
+    level = data.get("price_level")
+    text = f"{currency} {data['lowest_price']:,.0f} is {level} for this trip" if level else \
+        f"Lowest price now: {currency} {data['lowest_price']:,.0f}"
+    low_high = data.get("typical_price_range") or []
+    if len(low_high) == 2:
+        text += f"; it usually costs {currency} {low_high[0]:,.0f}–{low_high[1]:,.0f}"
+    return text

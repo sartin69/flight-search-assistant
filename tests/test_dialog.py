@@ -31,7 +31,7 @@ def test_new_route_starts_fresh(assistant):
 def test_pick_creates_lead(assistant, tmp_path):
     assistant.handle("+971500000001", "Dubai to Mumbai next Friday")
     reply = assistant.handle("+971500000001", "2")
-    assert reply.lead["crm"] == "local" and "All booking options" in reply.text
+    assert reply.lead["crm"] == "local" and "every website's price" in reply.text
     assert "contact me" not in reply.text
     record = json.loads((tmp_path / "leads.jsonl").read_text().splitlines()[-1])
     assert record["stage"] == "option_selected" and record["phone"] == "+971500000001"

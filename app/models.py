@@ -85,6 +85,8 @@ class FlightQuery(BaseModel):
 class Leg(BaseModel):
     """One flight of an itinerary. Times are local to each airport."""
     flight_number: str = ""
+    carrier: Optional[str] = None    # IATA airline code, e.g. "BA"
+    number: Optional[str] = None     # flight number without the code, e.g. "136"
     origin: str
     destination: str
     depart: datetime

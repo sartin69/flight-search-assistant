@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from app.airports import AIRLINES, place_label
+from app.flights.links import google_booking_url
 from app.models import FlightResult
 
 # Official fare-type / refund pages, checked by hand on 6 Dec 2026. These are
@@ -41,6 +42,7 @@ class BookingInfo:
     bags: Optional[str] = None            # e.g. "1 free carry-on · 1st checked bag for a fee"
     price_insight: Optional[str] = None   # e.g. "AED 1,846 is low, usually AED 1,900–3,600"
     page_url: Optional[str] = None        # the page listing every seller
+    refund: Optional[str] = None          # e.g. "No refunds", when the seller states it
 
 
 def _hm(minutes: int) -> str:
@@ -55,7 +57,7 @@ def _later(when, start) -> str:
 def _airline_codes(result: FlightResult) -> list[str]:
     codes = []
     for leg in result.flight.legs or []:
-        code = (leg.flight_number or "")[:2].upper()
+        code = leg.carrier or (leg.flight_number or "")[:2].upper()
         if code and code not in codes:
             codes.append(code)
     return codes or [result.flight.airline]
@@ -71,7 +73,8 @@ def format_details(result: FlightResult, booking: Optional[BookingInfo] = None) 
     if legs:
         layovers = dict(enumerate(m for _, m in f.layovers))
         for i, leg in enumerate(legs):
-            plane = f" ({leg.aircraft})" if leg.aircraft else ""
+            extras = [x for x in (leg.aircraft, f"legroom {leg.legroom}" if leg.legroom else None) if x]
+            plane = f" ({', '.join(extras)})" if extras else ""
             label = f"Leg {i + 1}: " if len(legs) > 1 else ""
             lines.append(f"{label}{leg.flight_number} {place_label(leg.origin)} {leg.depart:%H:%M}"
                          f"{_later(leg.depart, f.depart)} → {place_label(leg.destination)} {leg.arrive:%H:%M}"
@@ -95,8 +98,12 @@ def format_details(result: FlightResult, booking: Optional[BookingInfo] = None) 
         if others:
             lines.append("   Others: " + ", ".join(f"{s.name} {s.price:,.0f}" for s in others))
     if booking and booking.bags:
-        lines.append(f"🧳 {booking.bags}")
-    lines.append(f"🔗 All booking options: {booking.page_url if booking and booking.page_url else result.booking_url}")
+        lines.append(f"🧳 Bags on the cheapest fare: {booking.bags}")
+    if booking and booking.refund:
+        lines.append(f"↩️ Cheapest fare: {booking.refund}")
+    page = (booking.page_url if booking and booking.page_url else None) or google_booking_url(f, result.currency) \
+        or result.booking_url
+    lines.append(f"🔗 This flight on Google, with every website's price: {page}")
     lines.append("")
 
     # Official airline pages
