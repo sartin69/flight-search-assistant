@@ -1,0 +1,82 @@
+{
+  "provider": "gemini-raw",
+  "set": "queries",
+  "model": "gemini-3.5-flash-lite",
+  "reference_date": "2026-12-06",
+  "n": 40,
+  "exact_match": 0.925,
+  "field_accuracy": {
+    "origin": 1.0,
+    "destination": 1.0,
+    "depart_date": 0.975,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 0.975,
+    "max_stops": 1.0,
+    "airline": 1.0,
+    "cabin": 0.975,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 0.975
+  },
+  "overall_field_accuracy": 0.9916666666666667,
+  "recall_on_stated_fields": {
+    "origin": 1.0,
+    "destination": 1.0,
+    "depart_date": 0.9743589743589743,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 0.9375,
+    "max_stops": 1.0,
+    "airline": 1.0,
+    "cabin": 0.8333333333333334,
+    "checked_bags": null,
+    "flex_days": null,
+    "alt_dates": null
+  },
+  "seconds": null,
+  "llm_errors_excluded": 0,
+  "failures": [
+    {
+      "id": 5,
+      "message": "Sharjah to Kochi this weekend",
+      "wrong": {
+        "depart_date": {
+          "expected": "2026-12-12",
+          "got": "2026-12-11"
+        },
+        "alt_dates": {
+          "expected": null,
+          "got": [
+            "2026-12-12",
+            "2026-12-13"
+          ]
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 8,
+      "message": "DXB to LHR dec 22 premium economy",
+      "wrong": {
+        "cabin": {
+          "expected": "premium_economy",
+          "got": null
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 39,
+      "message": "Flight from Doha to Delhi on Friday the 18th, late evening",
+      "wrong": {
+        "time_of_day": {
+          "expected": "evening",
+          "got": "night"
+        }
+      },
+      "used": "llm"
+    }
+  ],
+  "errors": []
+}

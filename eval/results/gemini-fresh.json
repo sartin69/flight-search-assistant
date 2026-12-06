@@ -1,0 +1,57 @@
+{
+  "provider": "gemini",
+  "set": "fresh",
+  "model": "gemini-3.5-flash-lite",
+  "reference_date": "2026-12-06",
+  "n": 12,
+  "exact_match": 0.9166666666666666,
+  "field_accuracy": {
+    "origin": 1.0,
+    "destination": 1.0,
+    "depart_date": 1.0,
+    "max_price": 0.9166666666666666,
+    "currency": 0.9166666666666666,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": 1.0,
+    "cabin": 1.0,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 1.0
+  },
+  "overall_field_accuracy": 0.9861111111111112,
+  "recall_on_stated_fields": {
+    "origin": 1.0,
+    "destination": 1.0,
+    "depart_date": 1.0,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": null,
+    "cabin": 1.0,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 1.0
+  },
+  "seconds": null,
+  "llm_errors_excluded": 0,
+  "failures": [
+    {
+      "id": 212,
+      "message": "from Muscat to Kathmandu in a week, around 1200 AED",
+      "wrong": {
+        "max_price": {
+          "expected": null,
+          "got": 1200.0
+        },
+        "currency": {
+          "expected": null,
+          "got": "AED"
+        }
+      },
+      "used": "llm"
+    }
+  ],
+  "errors": []
+}
