@@ -220,7 +220,7 @@ class Assistant:
                 f" via {', '.join(place_label(c.strip()) for c in f.via.split(','))}" if f.via else "")
             if f.stops and len(f.layovers) == f.stops:
                 stops = ("🛬 Layover " if f.stops == 1 else "🛬 Layovers ") + " + ".join(
-                    f"{_hm(m)} in {place_label(code)}" + (" ⚠️ tight" if m < 60 else " ⚠️ long" if m > 480 else "")
+                    f"{_hm(m)} in {place_label(code)}"
                     for code, m in f.layovers)
             elif f.stops == 0:
                 stops = "Direct"
