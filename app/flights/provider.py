@@ -2,6 +2,8 @@
 and ranking happen in search.py so every provider is treated the same."""
 from __future__ import annotations
 
+import contextvars
+
 import logging
 from datetime import date
 from typing import Protocol
@@ -20,6 +22,11 @@ class FlightProvider(Protocol):
 
     def fetch(self, origin: str, destination: str, day: date, cabin: Cabin,
               max_stops: int | None = None, checked_bags: int = 0) -> list[Flight]: ...
+
+
+# Set by search() for single-date searches: providers may take a second look to
+# catch fares a single quick call misses. Multi-date searches skip it to stay fast.
+THOROUGH: contextvars.ContextVar[bool] = contextvars.ContextVar("THOROUGH", default=False)
 
 
 class ChainProvider:

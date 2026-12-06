@@ -7,7 +7,7 @@ from typing import Optional
 
 from app.flights.currency import from_aed, supported, to_aed
 from app.flights.links import google_flights_url
-from app.flights.provider import FlightProvider, ProviderError
+from app.flights.provider import THOROUGH, FlightProvider, ProviderError
 from app.models import Cabin, Flight, FlightQuery, FlightResult, TimeOfDay
 
 
@@ -72,7 +72,11 @@ def search(provider: FlightProvider, q: FlightQuery, limit: int = 3, sort: str =
             return day, exc
 
     if len(days) == 1:
-        fetched = [safe_fetch(days[0])]
+        token = THOROUGH.set(True)
+        try:
+            fetched = [safe_fetch(days[0])]
+        finally:
+            THOROUGH.reset(token)
     else:  # parallel, so a 7-date search still answers within WhatsApp's webhook timeout
         with ThreadPoolExecutor(max_workers=4) as pool:
             fetched = list(pool.map(safe_fetch, days))
@@ -86,9 +90,10 @@ def search(provider: FlightProvider, q: FlightQuery, limit: int = 3, sort: str =
         link = google_flights_url(q.origin, q.destination, day, cabin, currency, q.max_stops)
         hits.extend((f, link) for f in flights if matches(f, q))
     if sort == "best" and hits:
-        # Trips over twice as long as the fastest match (and 6+ hours longer) go last.
+        # Trips over twice as long as the fastest match and 8+ hours longer go last. (6 hours
+        # pushed a cheap 10h50 one-stop below 2,000+ AED directs on the 3h40 Dubai-Delhi route.)
         fastest = min(f.duration_minutes for f, _ in hits)
-        slow = lambda f: f.duration_minutes > max(2 * fastest, fastest + 360)  # noqa: E731
+        slow = lambda f: f.duration_minutes > max(2 * fastest, fastest + 480)  # noqa: E731
         hits.sort(key=lambda h: (slow(h[0]), rank_key(h[0], sort)))
     else:
         hits.sort(key=lambda h: rank_key(h[0], sort))

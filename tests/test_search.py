@@ -112,3 +112,53 @@ def test_google_booking_url_matches_googles_own():
         "https://www.google.com/travel/flights/booking?tfs=CBwQAhpgEgoyMDI2LTEyLTA5Ih8KA0RFTBIKMjAyNi0xMi0wORoDTEhSKgJC"
         "QTIDMTM2Ih8KA0xIUhIKMjAyNi0xMi0wORoDRFVCKgJCQTIDODM0agcIARIDREVMcgcIARIDRFVCQAFIAXABggELCP___________wGYAQI"
         "&hl=en-US&curr=AED")
+
+
+def test_cheap_one_stop_on_short_route_is_not_pushed_last():
+    # Dubai-Delhi 24 Dec: 744 AED 10h50 one-stop vs 3h40 directs up to 2,565 AED.
+    from datetime import datetime, timedelta
+    from app.models import Flight
+
+    class Fixed:
+        name = "fixed"
+
+        def fetch(self, *a, **k):
+            dep = datetime(2026, 12, 24, 9, 0)
+            mk = lambda fid, price, mins, stops: Flight(  # noqa: E731
+                flight_id=fid, airline="IX", airline_name="x", flight_number="", origin="DXB",
+                destination="DEL", depart=dep, arrive=dep + timedelta(minutes=mins), stops=stops, price_aed=price)
+            return [mk("ix", 744, 650, 1), mk("ek1", 2175, 220, 0), mk("ek2", 2565, 220, 0),
+                    mk("6e", 1257, 220, 0)]
+
+    q = FlightQuery(origin="DXB", destination="DEL", depart_date=date(2026, 12, 24))
+    results, _ = search(Fixed(), q, limit=4, today=date(2026, 12, 6))
+    order = [r.flight.flight_id for r in results]
+    assert order.index("ix") < order.index("ek1")
+
+
+def test_two_looks_merge_and_keep_lower_price():
+    from datetime import datetime
+    from app.flights.google import merge_rows
+    leg = lambda n: {"number": n, "depart": datetime(2026, 12, 24, 9, 55)}  # noqa: E731
+    first = [{"price": 986.0, "legs": [leg("6E1482")]}, {"price": 800.0, "legs": [leg("IX226")]}]
+    second = [{"price": 691.0, "legs": [leg("IX108")]}, {"price": 744.0, "legs": [leg("IX226")]}]
+    merged = {r["legs"][0]["number"]: r["price"] for r in merge_rows(first, second)}
+    assert merged == {"6E1482": 986.0, "IX226": 744.0, "IX108": 691.0}
+
+
+def test_single_date_search_asks_for_a_second_look():
+    from app.flights.provider import THOROUGH
+    seen = []
+
+    class Spy:
+        name = "spy"
+
+        def fetch(self, *a, **k):
+            seen.append(THOROUGH.get())
+            return []
+
+    search(Spy(), FlightQuery(origin="DXB", destination="DEL", depart_date=date(2026, 12, 24)),
+           today=date(2026, 12, 6))
+    search(Spy(), FlightQuery(origin="DXB", destination="DEL", depart_date=date(2026, 12, 24), flex_days=1),
+           today=date(2026, 12, 6))
+    assert seen[0] is True and not any(seen[1:])
