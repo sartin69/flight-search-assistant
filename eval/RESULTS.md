@@ -17,6 +17,7 @@ The *heldout* set (12 messy messages: typos, Hinglish, negations, unknown airpor
 | cabin | 100% | 92% |
 | **all fields** | **99.4%** | **90.7%** |
 | **exact match (whole query)** | **95%** | **33%** |
+| messages scored | 40 | 12 |
 
 ## Misses: rules / queries
 

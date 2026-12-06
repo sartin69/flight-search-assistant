@@ -29,7 +29,7 @@
     "cabin": 1.0
   },
   "seconds": 0.1,
-  "llm_fallbacks": null,
+  "llm_errors_excluded": null,
   "failures": [
     {
       "id": 34,
@@ -53,5 +53,6 @@
       },
       "used": "rules"
     }
-  ]
+  ],
+  "errors": []
 }

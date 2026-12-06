@@ -109,7 +109,8 @@ class OpenAICompatExtractor:
         self.api_key = api_key or os.getenv(key_env) or os.getenv("LLM_API_KEY")
         if not (self.base_url and self.model and self.api_key):
             raise RuntimeError(f"missing base URL, model or API key for provider {provider!r}")
-        self.http = httpx.Client(timeout=30, headers={"Authorization": f"Bearer {self.api_key}"})
+        self.http = httpx.Client(timeout=float(os.getenv("LLM_TIMEOUT", "30")),
+                                 headers={"Authorization": f"Bearer {self.api_key}"})
 
     def extract(self, message: str, today: date, awaiting: Optional[str] = None) -> FlightQuery:
         system = build_system_prompt(today, awaiting) + (
