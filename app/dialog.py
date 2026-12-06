@@ -16,6 +16,7 @@ from app.extraction import Extractor
 from app.flights.currency import supported
 from app.flights.details import format_details
 from app.flights.links import skyscanner_url
+from app.flights.split import find_split_trips
 from app.flights.provider import FlightProvider, ProviderError
 from app.flights.search import search, time_bucket
 from app.models import FlightQuery, FlightResult, TimeOfDay
@@ -38,6 +39,7 @@ class Session:
     awaiting: Optional[str] = None
     sort: str = "best"
     last_results: list[FlightResult] = field(default_factory=list)
+    split: bool = False   # user asked for separate-ticket (self-transfer) options
 
 
 @dataclass
@@ -89,7 +91,7 @@ class Assistant:
         update, unassigned = self.extractor.extract(message, self.today(), s.awaiting)
         if (update.origin and update.destination and s.query.origin
                 and (update.origin, update.destination) != (s.query.origin, s.query.destination)):
-            s.query, s.sort = FlightQuery(), "best"          # brand-new route = new search
+            s.query, s.sort, s.split = FlightQuery(), "best", False   # brand-new route = new search
         s.query = s.query.merged_with(update)
         for code in unassigned:
             slot = s.awaiting if s.awaiting in ("origin", "destination") else None
@@ -145,6 +147,8 @@ class Assistant:
                     return "nothing_cheaper"
                 q.max_price, q.currency = floor - 1, s.last_results[0].currency
             s.sort, changed = "price", True
+        if _is(text, r"\b(separate tickets?|self[- ]?transfer|split tickets?)\b"):
+            s.split, changed = True, True
         if _is(text, r"\b(faster|quicker|shortest|fastest)\b"):
             s.sort, changed = "duration", True
         if _is(text, r"\b(any ?time|anytime|time doesn'?t matter)\b"):
@@ -176,12 +180,51 @@ class Assistant:
             return Reply(LIVE_DOWN, query=s.query, extractor=self.extractor.last_used)
         provider = getattr(self.provider, "last_used", None) or getattr(self.provider, "name", None)
         s.last_results = results
-        if not results:
-            return Reply(self._no_results(s), query=s.query, extractor=self.extractor.last_used,
-                         provider=provider)
         days = s.query.dates(self.today()) or [s.query.depart_date]
-        return Reply(self._format(s.query, results, total, provider, days), results=results, query=s.query,
-                     extractor=self.extractor.last_used, provider=provider)
+        split_text = self._split_section(s, days, no_results=not results)
+        if not results:
+            text = self._no_results(s)
+            return Reply(text + ("\n\n" + split_text if split_text else ""), query=s.query,
+                         extractor=self.extractor.last_used, provider=provider)
+        text = self._format(s.query, results, total, provider, days)
+        if split_text:
+            text += "\n\n" + split_text
+        return Reply(text, results=results, query=s.query, extractor=self.extractor.last_used, provider=provider)
+
+    def _split_section(self, s: Session, days: list[date], no_results: bool) -> str:
+        """Separate-ticket options: when asked for, or when nothing fits the budget."""
+        q = s.query
+        auto = no_results and q.max_price is not None
+        if not (s.split or auto):
+            return ""
+        if len(days) > 1:
+            return ("💡 Separate-ticket options work for one date at a time. Pick a date and ask for "
+                    "*separate tickets* again.") if s.split else ""
+        try:
+            cheapest, _ = search(self.provider, q.model_copy(update={"max_price": None}), limit=1,
+                                 sort="price", today=self.today())
+        except ProviderError:
+            return ""
+        beat = cheapest[0].flight.price_aed if cheapest else None
+        trips = find_split_trips(self.provider, q, beat)
+        if not trips:
+            return ("💡 I checked separate tickets through nearby hubs, and none came out cheaper."
+                    if s.split else "")
+        lines = ["💡 *Cheaper with separate tickets* (you book each flight yourself):"]
+        for i, t in enumerate(trips, 1):
+            a, b = t.first, t.second
+            lines.append(f"*S{i}.* {a.airline_name} {a.flight_number} {a.depart:%H:%M}→{a.arrive:%H:%M}, then "
+                         f"{b.airline_name} {b.flight_number} {b.depart:%H:%M}→{b.arrive:%H:%M}")
+            lines.append(f"    ⏱ Total trip {t.duration_minutes // 60}h{t.duration_minutes % 60:02d} · "
+                         f"🛬 Layover {t.layover_minutes // 60}h{t.layover_minutes % 60:02d} in "
+                         f"{place_label(a.destination)} · *{t.price:,.0f} {t.currency}*")
+            lines.append(f"    Book flight 1: {t.first_url}")
+            lines.append(f"    Book flight 2: {t.second_url}")
+        hubs = ", ".join(dict.fromkeys(place_label(t.first.destination) for t in trips))
+        lines.append("⚠️ Separate tickets: if the first flight is late and you miss the second, the second "
+                     "airline owes you nothing. You'll usually collect your bags and check in again, so check "
+                     f"whether you need a visa to enter {hubs}.")
+        return "\n".join(lines)
 
     def _no_results(self, s: Session) -> str:
         q = s.query
@@ -239,7 +282,7 @@ class Assistant:
         lines += ["", f"Compare & book{f' ({first:%d %b})' if multi else ''}: {results[0].booking_url}",
                   f"Skyscanner: {skyscanner_url(q.origin, q.destination, first)}"]
         pick = "*1*" if len(results) == 1 else f"*1-{len(results)}*"
-        lines.append(f"Reply {pick} to pick, or refine: *cheaper*, *evening instead*, *direct only*, *day after*.")
+        lines.append(f"Reply {pick} to pick, or refine: *cheaper*, *evening instead*, *direct only*, *day after*, *separate tickets*.")
         return "\n".join(lines)
 
     def _capture(self, user_id: str, s: Session, stage: str, selected: FlightResult) -> Reply:
