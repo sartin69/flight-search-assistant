@@ -37,8 +37,9 @@ _READ_ROWS = r"""
   buttons.forEach((btn, i) => {
     const m = btn.getAttribute('aria-label').match(/^Continue to book with (.+?) for ([\d,.]+) /);
     if (!m) return;
-    const name = m[1].trim();
-    rows.push({name, price: Number(m[2].replace(/,/g, '')), button: i, airline: false});
+    const raw = m[1].trim();
+    const name = raw.replace(/ airline$/i, '');   // "Etihad airline" -> "Etihad"
+    rows.push({name, price: Number(m[2].replace(/,/g, '')), button: i, airline: name !== raw});
     seen.add(name);
   });
   for (const label of document.querySelectorAll('.ogfYpf')) {
