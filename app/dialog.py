@@ -111,6 +111,13 @@ class Assistant:
             s.awaiting = missing[0]
             return Reply(QUESTIONS[missing[0]], query=s.query, extractor=self.extractor.last_used)
         s.awaiting = None
+        if s.split and s.last_results and s.query == before and update == FlightQuery() \
+                and _is(text, r"^\W*(show |any |try |check )?(separate tickets?|self[- ]?transfer|split tickets?)\W*$"):
+            # Only "separate tickets" was asked: answer with that section, not the same list again.
+            days = s.query.dates(self.today()) or [s.query.depart_date]
+            extra = self._split_section(s, days, no_results=False)
+            return Reply(extra + "\n\nYour options above still stand: reply a number to see one.", query=s.query,
+                         results=s.last_results, extractor=self.extractor.last_used)
         reply = self._search(s)
         if not reply.results and s.sort == "price" and before.max_price != s.query.max_price \
                 and _is(text, r"cheap|less expensive|lower price|budget option"):

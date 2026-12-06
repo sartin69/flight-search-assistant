@@ -113,6 +113,7 @@ def test_separate_tickets_on_request(assistant):
     assert "Cheaper with separate tickets" not in first.text          # off by default
     reply = assistant.handle("u", "show separate tickets")
     assert "Cheaper with separate tickets" in reply.text and "Book flight 2" in reply.text
+    assert "match(es)" not in reply.text   # no repeat of the normal list
     assert "owes you nothing" in reply.text
 
 
