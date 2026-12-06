@@ -8,9 +8,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Callable, Optional
 
-from app.airports import AIRLINES, city_name, place_label
+from app.airports import AIRLINES, city_index, city_name, place_label
 from app.crm.base import CRM, Lead
 from app.extraction import Extractor
 from app.flights.currency import supported
@@ -88,6 +89,32 @@ def _date_shift(text: str):
     return None
 
 
+# Words the follow-up commands rely on. A misspelling within one or two letters
+# ("seperate", "cheeper", "evning", "direkt") is corrected before matching.
+# City names are not touched here: the extractor handles places.
+COMMAND_WORDS = ["separate", "tickets", "ticket", "cheaper", "cheapest", "evening", "morning", "afternoon",
+                 "night", "direct", "nonstop", "faster", "fastest", "quicker", "earlier", "later", "instead",
+                 "transfer", "budget", "airline", "stops", "layover", "layovers", "anytime", "reset", "search",
+                 "before", "after", "tomorrow", "please"]
+
+
+@lru_cache(maxsize=1)
+def _place_words() -> frozenset:
+    return frozenset(w for name in city_index() for w in name.split())
+
+
+def fix_typos(text: str) -> str:
+    import difflib
+
+    def fix(m: re.Match) -> str:
+        word = m.group(0)
+        if len(word) < 5 or word in COMMAND_WORDS or word in _place_words():
+            return word
+        close = difflib.get_close_matches(word, COMMAND_WORDS, n=1, cutoff=0.8)
+        return close[0] if close else word
+    return re.sub(r"[a-z]+", fix, text)
+
+
 def _is(text: str, pattern: str) -> bool:
     return re.search(pattern, text) is not None
 
@@ -101,7 +128,7 @@ class Assistant:
     # ---- entry point -------------------------------------------------------
     def handle(self, user_id: str, message: str) -> Reply:
         s = self.sessions.setdefault(user_id, Session())
-        text = message.strip().lower()
+        text = fix_typos(message.strip().lower())
 
         if _is(text, r"^(reset|start over|new search|clear)\b"):
             self.sessions[user_id] = Session()
@@ -139,7 +166,7 @@ class Assistant:
         understood = refined or update != FlightQuery() or unassigned
         if not understood and not before.missing():
             return Reply("Sorry, I didn't get that. Reply with a number to pick an option, or refine: "
-                         "*cheaper*, *evening instead*, *direct only*, *day after*, or *new search*.",
+                         "*cheaper*, *evening instead*, *direct only*, *day after*, *separate tickets*, or *new search*.",
                          query=s.query, extractor=self.extractor.last_used)
         if (missing := s.query.missing()):
             if not refined and update == FlightQuery() and not unassigned and not s.awaiting:
