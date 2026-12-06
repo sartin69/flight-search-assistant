@@ -1,0 +1,5 @@
+<!doctype html><html><body><script>
+// Stands in for Google's /travel/clk/f: lands on google-like URL first, then redirects to the seller.
+const to = new URLSearchParams(location.search).get('to');
+setTimeout(() => { location.href = to; }, 300);
+</script></body></html>

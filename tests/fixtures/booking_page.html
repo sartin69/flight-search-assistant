@@ -1,5 +1,12 @@
-<!doctype html><html><body>
-<div class="row"><div><img><span>Book with British Airways</span><span>Airline</span></div><div>AED 2,413<br>₹61,081</div><button onclick="window.open('/seller/ba')">Continue</button></div>
-<div class="row"><div><img><span>Book with MakeMyTrip</span></div><div>AED 1,882<br>₹47,649</div><button onclick="window.open('/seller/mmt')">Continue</button></div>
-<div class="row"><div><img><span>Book with Gotogate</span></div><div>AED 1,889<br>₹47,826</div><button onclick="window.open('/seller/gtg')">Continue</button></div>
+<!doctype html><html><head><script>
+function go(path){ const w = window.open('/travel/clk/f.html?to=' + encodeURIComponent(path)); }
+</script></head><body>
+<div class="GQfMl"><div class="ogfYpf AdWm1c">Book with Lufthansa<span>Airline</span></div>
+  <span aria-label="2320 UAE dirhams" role="text">AED&nbsp;2,320</span><button>View options</button></div>
+<div class="GQfMl"><div class="ogfYpf AdWm1c">Book with Gotogate</div>
+  <span aria-label="2441 UAE dirhams" role="text">AED&nbsp;2,441</span>
+  <button aria-label="Continue to book with Gotogate for 2441 UAE dirhams" onclick="go('http://localhost.test/gtg')"><span>Continue</span></button></div>
+<div class="GQfMl"><div class="ogfYpf AdWm1c">Book with wego</div>
+  <span aria-label="1992 UAE dirhams" role="text">AED&nbsp;1,992</span>
+  <button aria-label="Continue to book with wego for 1992 UAE dirhams (Equivalent to 50422 Indian rupees on wego)" onclick="go(location.origin + '/seller/wego-deal')"><span>Continue</span></button></div>
 </body></html>
