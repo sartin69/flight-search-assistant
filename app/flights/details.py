@@ -93,7 +93,8 @@ def format_details(result: FlightResult, booking: Optional[BookingInfo] = None) 
         lines.append(f"📊 {booking.price_insight}")
     if booking and booking.sellers:
         cheapest = min(booking.sellers, key=lambda s: s.price)
-        seen = f" (of {booking.sellers_seen} sites Google showed me)" if booking.sellers_seen else ""
+        n = booking.sellers_seen
+        seen = (f" (of {n} site{'s' if n != 1 else ''} Google showed me)" if n else "")
         lines.append(f"🏷️ Cheapest website{seen}: *{cheapest.name}{' (the airline itself)' if cheapest.is_airline else ''}, "
                      f"{cheapest.price:,.0f} {result.currency}*"
                      + (f"\n   Book: {cheapest.url}" if cheapest.url else
