@@ -12,7 +12,7 @@ import random
 from datetime import date, datetime, timedelta
 
 from app.airports import AIRLINES, AIRPORTS, HUBS, from_utc, haversine_km, to_utc
-from app.models import Cabin, Flight
+from app.models import Cabin, Flight, Leg
 
 CABIN_MULT = {Cabin.economy: 1.0, Cabin.premium_economy: 1.7, Cabin.business: 3.4, Cabin.first: 6.0}
 HOUR_WEIGHTS = [3, 3, 4, 4, 3, 2, 6, 7, 7, 6, 5, 4, 4, 4, 5, 5, 5, 6, 6, 6, 5, 4, 4, 3]
@@ -75,14 +75,27 @@ class FakeFlights:
             price *= rng.uniform(0.75, 1.45)
             if checked_bags and cabin == Cabin.economy:
                 price += AIRLINES[airline]["bag_fee"] * checked_bags  # estimated bag fee
+            number = f"{airline}{rng.randint(100, 989)}"
+            legs = []
+            leg_rng = random.Random(seed + i)  # separate stream so the main schedule stays the same
+            if stops == 1:  # split the trip at the hub with a realistic layover
+                ground = leg_rng.randint(70, 240)
+                first = _block_minutes(origin, via)
+                leg1_arr = from_utc(to_utc(depart, origin) + timedelta(minutes=first), via)
+                leg2_dep = leg1_arr + timedelta(minutes=ground)
+                legs = [Leg(flight_number=number, origin=origin, destination=via, depart=depart, arrive=leg1_arr),
+                        Leg(flight_number=f"{airline}{leg_rng.randint(100, 989)}", origin=via,
+                            destination=destination, depart=leg2_dep, arrive=arrive)]
+                if leg2_dep >= arrive or to_utc(leg2_dep, via) >= arrive_utc:
+                    legs = []
             flights.append(Flight(
                 flight_id=f"SYN-{origin}{destination}-{day:%Y%m%d}-{i:02d}",
                 airline=airline,
                 airline_name=AIRLINES[airline]["name"],
-                flight_number=f"{airline}{rng.randint(100, 989)}",
+                flight_number=number,
                 origin=origin, destination=destination,
                 depart=depart, arrive=arrive, stops=stops, via=via, cabin=cabin,
                 price_aed=round(price), seats_left=rng.randint(1, 9),
-                bags_included=bool(checked_bags),
+                bags_included=bool(checked_bags), legs=legs,
             ))
         return flights

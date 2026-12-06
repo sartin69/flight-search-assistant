@@ -82,6 +82,16 @@ class FlightQuery(BaseModel):
         return FlightQuery(**data)
 
 
+class Leg(BaseModel):
+    """One flight of an itinerary. Times are local to each airport."""
+    flight_number: str = ""
+    origin: str
+    destination: str
+    depart: datetime
+    arrive: datetime
+    aircraft: Optional[str] = None
+
+
 class Flight(BaseModel):
     """Times are local to each airport, as airlines and Google show them."""
 
@@ -100,6 +110,17 @@ class Flight(BaseModel):
     seats_left: int = 9
     # True when price_aed already includes the requested checked bags.
     bags_included: bool = False
+    legs: list[Leg] = Field(default_factory=list)
+
+    @property
+    def layovers(self) -> list[tuple[str, int]]:
+        """(airport, minutes on the ground) for each connection, if legs are known."""
+        from app.airports import to_utc
+        out = []
+        for a, b in zip(self.legs, self.legs[1:]):
+            gap = to_utc(b.depart, b.origin) - to_utc(a.arrive, a.destination)
+            out.append((a.destination, int(gap.total_seconds() // 60)))
+        return out
 
     @property
     def duration_minutes(self) -> int:
