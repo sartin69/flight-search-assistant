@@ -55,3 +55,12 @@ def test_hubspot_contact_and_deal_requests():
     assert out == {"crm": "hubspot", "contact_id": "c1", "deal_id": "d1"}
     assert [p for _, p in calls] == ["/crm/v3/objects/contacts/search", "/crm/v3/objects/contacts",
                                      "/crm/v3/objects/deals"]
+
+
+def test_long_whatsapp_reply_is_split_not_cut():
+    from app.whatsapp import MAX_LEN, split_message, twiml
+    text = "\n".join(["header"] + [f"line {i} " + "x" * 80 for i in range(30)] + ["Book: https://x.test/" + "a" * 1200])
+    parts = split_message(text)
+    assert len(parts) > 1 and all(len(p) <= MAX_LEN for p in parts)
+    assert "".join(parts).replace("\n", "") == text.replace("\n", "")
+    assert twiml(text).count("<Message>") == len(parts)
