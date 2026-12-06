@@ -49,6 +49,8 @@ An earlier version of the prompt pasted all 7,600 airports into every request (~
 
 Caveat: the same person wrote the parser and the main labels, so the main-set score is optimistic. The held-out set is the more honest number.
 
+See **[what the bot understands, with examples](docs/what-the-bot-understands.md)** for every supported phrase and the known failure cases.
+
 ## Quick start
 
 ```bash
