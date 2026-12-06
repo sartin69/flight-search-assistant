@@ -1,0 +1,73 @@
+{
+  "provider": "gemini",
+  "set": "heldout",
+  "model": "gemini-3.5-flash-lite",
+  "reference_date": "2026-12-06",
+  "n": 12,
+  "exact_match": 0.75,
+  "field_accuracy": {
+    "origin": 0.9166666666666666,
+    "destination": 0.9166666666666666,
+    "depart_date": 0.9166666666666666,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": 1.0,
+    "cabin": 0.9166666666666666
+  },
+  "overall_field_accuracy": 0.9629629629629629,
+  "recall_on_stated_fields": {
+    "origin": 0.9166666666666666,
+    "destination": 0.9166666666666666,
+    "depart_date": 0.9166666666666666,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": null,
+    "cabin": 0.5
+  },
+  "seconds": 115.9,
+  "llm_errors_excluded": 0,
+  "failures": [
+    {
+      "id": 105,
+      "message": "Abu Dhabi to Kochi around new year, under 1k AED",
+      "wrong": {
+        "depart_date": {
+          "expected": "2027-01-01",
+          "got": "2026-12-31"
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 106,
+      "message": "not emirates pls, dubai-london 20 dec",
+      "wrong": {
+        "destination": {
+          "expected": "LHR",
+          "got": null
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 112,
+      "message": "returning to dubai from london on jan 4th, premium eco",
+      "wrong": {
+        "origin": {
+          "expected": "LHR",
+          "got": null
+        },
+        "cabin": {
+          "expected": "premium_economy",
+          "got": null
+        }
+      },
+      "used": "llm"
+    }
+  ],
+  "errors": []
+}

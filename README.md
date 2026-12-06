@@ -40,10 +40,10 @@ Extraction accuracy is measured on 40 hand-labelled messages, plus a 12-message 
 
 | Extractor | Main set (40): field accuracy | Main set: whole query exact | Held-out (12): field accuracy | Held-out: whole query exact |
 |---|---:|---:|---:|---:|
-| Rule parser (offline) | 99.4% | 95% | 90.7% | 33% |
-| LLM | run `python -m eval.run_eval --provider groq` | | | |
+| Rule parser (offline, free) | 99.4% | **95%** | 90.7% | 33% |
+| Gemini 3.5 Flash-Lite (free tier) | 97.8% | 82% | **96.3%** | **75%** |
 
-What this shows: the rule parser is reliable on well-formed requests but fragile on real chat language. That gap is why the LLM path exists, and the eval lets you measure it instead of assuming it.
+What this shows: the rule parser wins on tidy requests like the ones it was written against. On messy, real chat language (typos, Hinglish, "around new year") it gets only a third of messages fully right, while Gemini gets three quarters. Gemini's misses are mostly about conventions, not understanding: it leaves "London" blank instead of choosing Heathrow, reads "next Tuesday" as the Tuesday of next week, and sometimes drops "premium economy". The bot uses the LLM when a key is set and falls back to the rule parser when the LLM call fails. All 52 Gemini scores are real LLM answers: timed-out calls are retried, never replaced by rule-parser output.
 
 Caveat: the same person wrote the parser and the main labels, so the main-set score is optimistic. The held-out set is the more honest number.
 

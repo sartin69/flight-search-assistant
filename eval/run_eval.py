@@ -41,7 +41,7 @@ def score(provider: str, query_set: str = "queries", delay: float = 0.0) -> dict
     present = {f: [0, 0] for f in FIELDS}   # [correct, labelled non-null]
     exact, rows, started = 0, [], time.time()
     cache_path = HERE / "results" / f".cache-{provider}-{getattr(extractor.llm, 'model', 'rules')}.json"
-    cache = json.loads(cache_path.read_text()) if cache_path.exists() else {}
+    cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
     for case in cases:
         if delay and extractor.llm and case["message"] not in cache:
             time.sleep(delay)  # stay under free-tier requests-per-minute limits
@@ -52,13 +52,13 @@ def score(provider: str, query_set: str = "queries", delay: float = 0.0) -> dict
                 query, used = _llm_with_retries(extractor, case["message"])
             except QuotaExhausted as exc:
                 cache_path.parent.mkdir(exist_ok=True)
-                cache_path.write_text(json.dumps(cache, indent=1))
+                cache_path.write_text(json.dumps(cache, indent=1), encoding="utf-8")
                 raise SystemExit(f"Daily quota used up after {len(cache)} cached answers; rerun later to "
                                  f"resume. Provider said: {exc}")
             if query is not None:
                 cache[case["message"]] = json.loads(query.model_dump_json())
                 cache_path.parent.mkdir(exist_ok=True)
-                cache_path.write_text(json.dumps(cache, indent=1))
+                cache_path.write_text(json.dumps(cache, indent=1), encoding="utf-8")
         else:
             query, _ = extractor.extract(case["message"], TODAY)
             used = "rules"
@@ -113,13 +113,13 @@ def _llm_with_retries(extractor, message: str, attempts: int = 4):
 
 
 def write_report() -> None:
-    results = [json.loads(p.read_text()) for p in sorted((HERE / "results").glob("*.json"))]
+    results = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((HERE / "results").glob("*.json")) if not p.name.startswith(".")]
     results.sort(key=lambda r: (r["set"] != "queries", r["provider"]))
     lines = ["# Extraction accuracy", "",
              f"Main set: 40 hand-labelled messages, reference date {results[0]['reference_date']} "
              "(Sunday). A field counts as correct only if it matches the label exactly, including "
              "null when the message does not mention it. Regenerate with `python -m eval.run_eval`.", "",
-             "The *heldout* set (12 messy messages: typos, Hinglish, negations, unknown airports) "
+             "The *heldout* set (12 messy messages: typos, Hinglish, negations, vague dates) "
              "was written after the parser and is never used to tune it.", "",
              "| Field | " + " | ".join(f"{r['provider']}{' (' + r['model'] + ')' if r['model'] else ''} / {r['set']}"
                                       for r in results) + " |",
@@ -151,7 +151,7 @@ if __name__ == "__main__":
     delay = args.delay if args.delay is not None else (0 if args.provider in ("rules", "none") else 7)
     result = score(args.provider, args.set, delay)
     (HERE / "results").mkdir(exist_ok=True)
-    (HERE / "results" / f"{args.provider}-{args.set}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    (HERE / "results" / f"{args.provider}-{args.set}.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     write_report()
     print(f"{args.provider}: exact match {result['exact_match']:.0%}, "
           f"field accuracy {result['overall_field_accuracy']:.1%} on {result['n']} queries")
