@@ -4,3 +4,4 @@ __pycache__/
 .env
 data/leads.jsonl
 .pytest_cache/
+eval/results/.cache-*

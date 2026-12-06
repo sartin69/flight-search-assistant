@@ -15,6 +15,7 @@ from pathlib import Path
 
 from app.env import load_dotenv
 from app.extraction import Extractor
+from app.models import FlightQuery
 
 load_dotenv()
 
@@ -39,11 +40,25 @@ def score(provider: str, query_set: str = "queries", delay: float = 0.0) -> dict
     per_field = {f: 0 for f in FIELDS}
     present = {f: [0, 0] for f in FIELDS}   # [correct, labelled non-null]
     exact, rows, started = 0, [], time.time()
+    cache_path = HERE / "results" / f".cache-{provider}-{getattr(extractor.llm, 'model', 'rules')}.json"
+    cache = json.loads(cache_path.read_text()) if cache_path.exists() else {}
     for case in cases:
-        if delay and extractor.llm:
+        if delay and extractor.llm and case["message"] not in cache:
             time.sleep(delay)  # stay under free-tier requests-per-minute limits
-        if extractor.llm:
-            query, used = _llm_with_retries(extractor, case["message"])
+        if extractor.llm and case["message"] in cache:
+            query, used = FlightQuery(**cache[case["message"]]), "llm"
+        elif extractor.llm:
+            try:
+                query, used = _llm_with_retries(extractor, case["message"])
+            except QuotaExhausted as exc:
+                cache_path.parent.mkdir(exist_ok=True)
+                cache_path.write_text(json.dumps(cache, indent=1))
+                raise SystemExit(f"Daily quota used up after {len(cache)} cached answers; rerun later to "
+                                 f"resume. Provider said: {exc}")
+            if query is not None:
+                cache[case["message"]] = json.loads(query.model_dump_json())
+                cache_path.parent.mkdir(exist_ok=True)
+                cache_path.write_text(json.dumps(cache, indent=1))
         else:
             query, _ = extractor.extract(case["message"], TODAY)
             used = "rules"
@@ -75,13 +90,22 @@ def score(provider: str, query_set: str = "queries", delay: float = 0.0) -> dict
     }
 
 
+class QuotaExhausted(RuntimeError):
+    pass
+
+
 def _llm_with_retries(extractor, message: str, attempts: int = 4):
     """Call the LLM directly (no silent fallback to rules) with backoff on
-    timeouts / 429 / 5xx, so the score measures the LLM alone."""
+    timeouts / 429 / 5xx, so the score measures the LLM alone. Stops the run
+    when the provider says the daily quota is used up."""
     for attempt in range(attempts):
         try:
             return extractor.llm.extract(message, TODAY), "llm"
         except Exception as exc:  # noqa: BLE001
+            resp = getattr(exc, "response", None)
+            if resp is not None and resp.status_code == 429 and any(
+                    w in resp.text.lower() for w in ("per day", "perday", "daily", "quota")):
+                raise QuotaExhausted(resp.text[:300]) from exc
             wait = 10 * (attempt + 1)
             print(f"  LLM error ({type(exc).__name__}: {str(exc)[:80]}), retrying in {wait}s")
             time.sleep(wait)
