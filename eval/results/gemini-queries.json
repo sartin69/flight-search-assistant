@@ -4,66 +4,39 @@
   "model": "gemini-3.5-flash-lite",
   "reference_date": "2026-12-06",
   "n": 40,
-  "exact_match": 0.9,
+  "exact_match": 0.975,
   "field_accuracy": {
     "origin": 1.0,
     "destination": 1.0,
-    "depart_date": 0.975,
+    "depart_date": 1.0,
     "max_price": 1.0,
     "currency": 1.0,
-    "time_of_day": 0.95,
+    "time_of_day": 0.975,
     "max_stops": 1.0,
     "airline": 1.0,
-    "cabin": 0.975
+    "cabin": 1.0,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 1.0
   },
-  "overall_field_accuracy": 0.9888888888888889,
+  "overall_field_accuracy": 0.9979166666666667,
   "recall_on_stated_fields": {
     "origin": 1.0,
     "destination": 1.0,
-    "depart_date": 0.9743589743589743,
+    "depart_date": 1.0,
     "max_price": 1.0,
     "currency": 1.0,
-    "time_of_day": 0.875,
+    "time_of_day": 0.9375,
     "max_stops": 1.0,
     "airline": 1.0,
-    "cabin": 0.8333333333333334
+    "cabin": 1.0,
+    "checked_bags": null,
+    "flex_days": null,
+    "alt_dates": null
   },
-  "seconds": 236.6,
+  "seconds": null,
   "llm_errors_excluded": 0,
   "failures": [
-    {
-      "id": 5,
-      "message": "Sharjah to Kochi this weekend",
-      "wrong": {
-        "depart_date": {
-          "expected": "2026-12-12",
-          "got": "2026-12-11"
-        }
-      },
-      "used": "llm"
-    },
-    {
-      "id": 8,
-      "message": "DXB to LHR dec 22 premium economy",
-      "wrong": {
-        "cabin": {
-          "expected": "premium_economy",
-          "got": null
-        }
-      },
-      "used": "llm"
-    },
-    {
-      "id": 14,
-      "message": "Need to reach Karachi from Dubai by tonight",
-      "wrong": {
-        "time_of_day": {
-          "expected": "night",
-          "got": null
-        }
-      },
-      "used": "llm"
-    },
     {
       "id": 39,
       "message": "Flight from Doha to Delhi on Friday the 18th, late evening",

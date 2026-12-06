@@ -1,0 +1,64 @@
+{
+  "provider": "gemini-raw",
+  "set": "heldout",
+  "model": "gemini-3.5-flash-lite",
+  "reference_date": "2026-12-06",
+  "n": 12,
+  "exact_match": 0.8333333333333334,
+  "field_accuracy": {
+    "origin": 1.0,
+    "destination": 1.0,
+    "depart_date": 0.9166666666666666,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": 1.0,
+    "cabin": 0.9166666666666666,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 1.0
+  },
+  "overall_field_accuracy": 0.9861111111111112,
+  "recall_on_stated_fields": {
+    "origin": 1.0,
+    "destination": 1.0,
+    "depart_date": 0.9166666666666666,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": null,
+    "cabin": 0.5,
+    "checked_bags": null,
+    "flex_days": null,
+    "alt_dates": null
+  },
+  "seconds": null,
+  "llm_errors_excluded": 0,
+  "failures": [
+    {
+      "id": 105,
+      "message": "Abu Dhabi to Kochi around new year, under 1k AED",
+      "wrong": {
+        "depart_date": {
+          "expected": "2027-01-01",
+          "got": "2026-12-31"
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 112,
+      "message": "returning to dubai from london on jan 4th, premium eco",
+      "wrong": {
+        "cabin": {
+          "expected": "premium_economy",
+          "got": null
+        }
+      },
+      "used": "llm"
+    }
+  ],
+  "errors": []
+}
