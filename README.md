@@ -105,6 +105,15 @@ Why not an official flight API? Amadeus closed its free self-service APIs in 202
 
 Free-tier limits change often, so check the provider's console. The LLM only turns text into fields. It never sees flight data, so it can't invent flights or prices, and its output is checked against the airport and airline lists before use.
 
+### WhatsApp (Meta Cloud API, recommended)
+
+1. On developers.facebook.com create an app with the WhatsApp use case. **WhatsApp → API Setup** gives a free test number, its **Phone number ID** and a temporary access token. Add your own phone under **To** (up to 5 test recipients).
+2. Expose your local server, e.g. `cloudflared tunnel --url http://localhost:8000`.
+3. Put `META_ACCESS_TOKEN`, `META_PHONE_NUMBER_ID`, `META_VERIFY_TOKEN` (any phrase) and optionally `META_APP_SECRET` in `.env`, then restart.
+4. In **WhatsApp → Configuration → Webhook** set the callback URL to `https://<tunnel>/webhook/meta`, the same verify token, and subscribe to **messages**.
+
+The webhook answers Meta at once and replies through the Graph API in the background, so a slow live search first sends "Searching live flights…". Messages from Meta's test number are free.
+
 ### WhatsApp (Twilio sandbox)
 
 1. Create a free Twilio account, then go to **Messaging → Try it out → Send a WhatsApp message** and join the sandbox from your phone (`join <code>`).

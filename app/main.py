@@ -6,8 +6,8 @@ import os
 from datetime import date
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from pydantic import BaseModel
 
 from app.env import load_dotenv
@@ -21,15 +21,18 @@ from app.dialog import Assistant
 from app.extraction import Extractor
 from app.flights.search import search
 from app.models import FlightQuery, FlightResult
+from app import meta_whatsapp
 from app.whatsapp import twiml, valid_signature
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+log = logging.getLogger(__name__)
 
 app = FastAPI(title="Flight Search Assistant",
               description="Search and filtering assistant. It links to booking sites; it does not book.")
 extractor = Extractor()
 provider = build_provider()
 assistant = Assistant(extractor, provider, get_crm())
+meta = meta_whatsapp.MetaResponder(lambda user, text: assistant.handle(user, text).text)
 
 
 class ChatIn(BaseModel):
@@ -92,6 +95,33 @@ async def twilio_webhook(request: Request):
     sender = form.get("From", "unknown").removeprefix("whatsapp:")
     reply = assistant.handle(sender, form.get("Body", ""))
     return Response(twiml(reply.text), media_type="application/xml")
+
+
+@app.get("/webhook/meta")
+async def meta_verify(request: Request):
+    challenge = meta_whatsapp.verify_challenge(dict(request.query_params))
+    if challenge is None:
+        raise HTTPException(403, "verify token mismatch")
+    return PlainTextResponse(challenge)
+
+
+@app.post("/webhook/meta")
+async def meta_webhook(request: Request, background: BackgroundTasks):
+    body = await request.body()
+    secret = os.getenv("META_APP_SECRET")
+    if secret and not meta_whatsapp.valid_signature(secret, body, request.headers.get("X-Hub-Signature-256", "")):
+        raise HTTPException(403, "invalid Meta signature")
+    if not meta_whatsapp.configured():
+        log.warning("Meta message received but META_ACCESS_TOKEN / META_PHONE_NUMBER_ID are not set")
+        return {"status": "not configured"}
+    try:
+        payload = await request.json()
+    except ValueError:
+        raise HTTPException(400, "bad JSON")
+    for message_id, sender, text in meta_whatsapp.incoming_texts(payload):
+        if meta.first_time(message_id):
+            background.add_task(meta.respond, sender, text)
+    return {"status": "ok"}   # answer at once; the reply goes out through Meta's API
 
 
 @app.get("/", response_class=HTMLResponse)
