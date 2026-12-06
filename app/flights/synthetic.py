@@ -11,7 +11,7 @@ import hashlib
 import random
 from datetime import date, datetime, timedelta
 
-from app.airports import AIRLINES, AIRPORTS, HUBS
+from app.airports import AIRLINES, AIRPORTS, HUBS, haversine_km
 from app.models import Cabin, Flight
 
 CABIN_MULT = {Cabin.economy: 1.0, Cabin.premium_economy: 1.7, Cabin.business: 3.4, Cabin.first: 6.0}
@@ -24,7 +24,11 @@ REGION_MINUTES = {("AE", "IN"): 200, ("AE", "AE"): 50, ("AE", "QA"): 70, ("AE", 
 
 def _block_minutes(a: str, b: str) -> int:
     ca, cb = AIRPORTS[a]["country"], AIRPORTS[b]["country"]
-    return REGION_MINUTES.get((ca, cb)) or REGION_MINUTES.get((cb, ca)) or 240
+    known = REGION_MINUTES.get((ca, cb)) or REGION_MINUTES.get((cb, ca))
+    if known:
+        return known
+    km = haversine_km(a, b)
+    return int(40 + km / 13.5) if km else 240  # ~810 km/h cruise plus taxi/climb
 
 
 def _carriers(origin: str, destination: str) -> list[str]:

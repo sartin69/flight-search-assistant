@@ -11,7 +11,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Optional
 
-from app.airports import AIRLINE_ALIASES, AIRPORT_ALIASES
+from app.airports import (AIRLINE_ALIASES, AIRPORTS, CORE_CODES, NOT_AIRPORT_CODES, TRUSTED_ALIASES,
+                          city_index, fold)
 from app.models import Cabin, FlightQuery, TimeOfDay
 
 WEEKDAYS = {
@@ -68,6 +69,44 @@ def _find_aliases(text: str, aliases: list[tuple[str, str]], taken: list[tuple[i
             taken.append(span)
             hits.append((m.start(), m.end(), code))
     return sorted(hits)
+
+
+_CUE = re.compile(r"(from|out of|leaving|departing|depart|ex|to|for|towards|into|reach|in|via|"
+                  r"arriving in|arrive in|landing in|se)\s+$")
+_TOKEN = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
+
+
+def _find_airports(original: str, text: str, taken: list[tuple[int, int]]):
+    """Longest-match lookup of 1-4 word phrases against ~10k city/airport names."""
+    index = city_index()
+    tokens = list(_TOKEN.finditer(text))
+    same_layout = len(original) == len(text)
+    hits, i = [], 0
+    while i < len(tokens):
+        matched = 0
+        for n in (4, 3, 2, 1):
+            if i + n > len(tokens):
+                continue
+            start, end = tokens[i].start(), tokens[i + n - 1].end()
+            if any(s < end and start < e for s, e in taken):
+                continue
+            phrase = " ".join(t.group() for t in tokens[i:i + n])
+            raw = original[start:end] if same_layout else phrase
+            code = None
+            if n == 1 and len(phrase) == 3 and phrase.upper() in AIRPORTS and phrase not in NOT_AIRPORT_CODES \
+                    and (raw.isupper() or phrase in CORE_CODES):
+                code = phrase.upper()          # "DXB", "JFK", or a core code typed in lowercase
+            elif phrase in index:
+                trusted = n > 1 or phrase in TRUSTED_ALIASES or raw[:1].isupper() \
+                    or _CUE.search(text[max(0, start - 22):start])
+                code = index[phrase] if trusted else None
+            if code:
+                taken.append((start, end))
+                hits.append((start, end, code))
+                matched = n
+                break
+        i += matched or 1
+    return hits
 
 
 def _assign_cities(text: str, hits: list[tuple[int, int, str]]):
@@ -227,10 +266,11 @@ def _parse_bags(text: str) -> Optional[int]:
 
 
 def extract(message: str, today: date) -> RuleExtraction:
-    text = " " + message.lower().replace("’", "'") + " "
+    original = " " + message.replace("’", "'") + " "
+    text = fold(original)
     taken: list[tuple[int, int]] = []
     airline_hits = _find_aliases(text, AIRLINE_ALIASES, taken)
-    city_hits = _find_aliases(text, AIRPORT_ALIASES, taken)
+    city_hits = _find_airports(original, text, taken)
     origin, destination, unassigned = _assign_cities(text, city_hits)
     max_price, currency = _parse_budget(text)
     query = FlightQuery(
