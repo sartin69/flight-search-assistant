@@ -20,7 +20,7 @@ from datetime import date, datetime
 import httpx
 
 from app.airports import AIRLINES
-from app.flights.provider import ProviderError
+from app.flights.provider import THOROUGH, ProviderError
 from app.models import Cabin, Flight, Leg
 
 log = logging.getLogger(__name__)
@@ -106,6 +106,20 @@ def parse_results_html(html: str) -> list[dict]:
     return rows
 
 
+def _row_key(row: dict) -> tuple:
+    return tuple((l["number"], l["depart"]) for l in row["legs"])
+
+
+def merge_rows(first: list[dict], second: list[dict]) -> list[dict]:
+    """Union of two result pages; the same itinerary keeps its lower price."""
+    merged = {_row_key(r): r for r in first}
+    for r in second:
+        k = _row_key(r)
+        if k not in merged or r["price"] < merged[k]["price"]:
+            merged[k] = r
+    return list(merged.values())
+
+
 class GoogleFlightsProvider:
     name = "google_flights"
 
@@ -126,23 +140,29 @@ class GoogleFlightsProvider:
         except ImportError as exc:
             raise ProviderError("fast-flights not installed") from exc
 
-        with self._lock:  # be polite: requests start at least min_interval_s apart
-            wait = self.min_interval_s - (time.time() - self._last_call)
-            if wait > 0:
-                time.sleep(wait)
-            self._last_call = time.time()
-
         query = create_query(
             flights=[GFQuery(date=day.isoformat(), from_airport=origin, to_airport=destination)],
             seat=_SEAT[cabin], trip="one-way", passengers=Passengers(adults=1),
             language="en-US", currency="AED", checked_bags=checked_bags or 0,
         )
-        html = fetch_flights_html(query, proxy=self.proxy)
-        flights = [self._convert(r, i, cabin, day) for i, r in enumerate(parse_results_html(html))]
+        rows = parse_results_html(self._get(fetch_flights_html, query))
+        if rows and THOROUGH.get():
+            # Google's quick page is a sample: two calls a minute apart can differ (one Dubai-Delhi
+            # call missed the 691 AED Air India Express fare, the next had it). Look twice, merge.
+            rows = merge_rows(rows, parse_results_html(self._get(fetch_flights_html, query)))
+        flights = [self._convert(r, i, cabin, day) for i, r in enumerate(rows)]
         if not flights:
             flights = self._rendered_fallback(origin, destination, day, cabin)
         self._cache.put(key, flights)
         return flights
+
+    def _get(self, fetch_flights_html, query) -> str:
+        with self._lock:  # be polite: requests start at least min_interval_s apart
+            wait = self.min_interval_s - (time.time() - self._last_call)
+            if wait > 0:
+                time.sleep(wait)
+            self._last_call = time.time()
+        return fetch_flights_html(query, proxy=self.proxy)
 
     @staticmethod
     def _rendered_fallback(origin, destination, day: date, cabin) -> list[Flight]:
