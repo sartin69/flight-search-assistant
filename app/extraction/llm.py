@@ -17,7 +17,7 @@ import re
 from datetime import date
 from typing import Optional
 
-from app.airports import AIRLINES, AIRPORTS
+from app.airports import AIRLINES, AIRPORTS, CORE_AIRPORTS, city_index, fold
 from app.models import FlightQuery
 
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -49,7 +49,7 @@ Return only the fields the message states or clearly implies; use null for anyth
 
 Rules:
 - Today is {today} ({weekday}). Resolve relative dates against today. "Friday" and "next Friday" both mean the first Friday after today; "this Friday" on a Friday means today. Dates like 12/1 are day/month.
-- origin/destination: IATA airport codes. Known airports: {airports}.
+- origin/destination: the 3-letter IATA airport code (e.g. {airports}). For a city with several airports, give the city's main international airport (London = LHR, New York = JFK). If unsure of the code, give the city name instead.
 - If the message names a single city with no from/to cue and the assistant was waiting for {awaiting}, put it in that field.
 - max_price: the upper budget as a number; "15k" is 15000. currency: AED, INR, USD, QAR, SAR or GBP; default AED when a budget has no currency.
 - time_of_day: morning 05-12, afternoon 12-17, evening 17-21, night 21-05 (red-eye = night).
@@ -71,18 +71,36 @@ PRESETS = {
 def build_system_prompt(today: date, awaiting: Optional[str]) -> str:
     return SYSTEM.format(
         today=today.isoformat(), weekday=today.strftime("%A"),
-        airports=", ".join(f"{c} {i['city']}" for c, i in AIRPORTS.items()),
+        airports=", ".join(f"{c} {i['city']}" for c, i in CORE_AIRPORTS.items()),
         airlines=", ".join(f"{c} {i['name']}" for c, i in AIRLINES.items()),
         awaiting=awaiting or "nothing in particular",
     )
+
+
+PROMPT_VERSION = 2  # bump when SYSTEM changes, so eval caches don't mix prompt versions
+
+METRO_CODES = {"LON": "LHR", "NYC": "JFK", "PAR": "CDG", "TYO": "HND", "MIL": "MXP", "ROM": "FCO",
+               "MOW": "SVO", "WAS": "IAD", "CHI": "ORD", "BJS": "PEK", "SEL": "ICN", "OSA": "KIX",
+               "STO": "ARN", "BUE": "EZE", "SAO": "GRU", "RIO": "GIG", "YTO": "YYZ", "YMQ": "YUL",
+               "JKT": "CGK", "DXB": "DXB"}
+
+
+def resolve_place(value) -> Optional[str]:
+    """IATA code, metro code or city/airport name -> known IATA airport code."""
+    if not value:
+        return None
+    text = str(value).strip()
+    code = METRO_CODES.get(text.upper(), text.upper())
+    if len(code) == 3 and code in AIRPORTS:
+        return code
+    return city_index().get(fold(text))
 
 
 def to_query(data: dict) -> FlightQuery:
     """Validate model output against the gazetteer and schema."""
     data = {k: data.get(k) for k in SCHEMA["properties"]}
     for key in ("origin", "destination"):
-        code = (data.get(key) or "").upper()
-        data[key] = code if code in AIRPORTS else None
+        data[key] = resolve_place(data.get(key))
     airline = (data.get("airline") or "").upper()
     data["airline"] = airline if airline in AIRLINES else None
     if data.get("currency"):

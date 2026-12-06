@@ -71,3 +71,14 @@ def test_common_words_are_not_airports():
     r = q("I want a nice cheap flight from Berlin to Rome on friday, page me")
     assert (r.origin, r.destination) == ("BER", "FCO")
     assert extract("any direct flight for one in the evening", TODAY).unassigned_cities == []
+
+
+def test_llm_places_resolved_through_gazetteer():
+    r = to_query({"origin": "London", "destination": "LON"})
+    assert (r.origin, r.destination) == ("LHR", "LHR")
+    assert to_query({"origin": "São Paulo", "destination": "JAI"}).origin == "GRU"
+
+
+def test_llm_prompt_stays_small():
+    from app.extraction.llm import build_system_prompt
+    assert len(build_system_prompt(TODAY, None)) < 4000
