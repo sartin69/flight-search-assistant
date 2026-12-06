@@ -83,8 +83,10 @@ class FakeFlights:
                 first = _block_minutes(origin, via)
                 leg1_arr = from_utc(to_utc(depart, origin) + timedelta(minutes=first), via)
                 leg2_dep = leg1_arr + timedelta(minutes=ground)
-                legs = [Leg(flight_number=number, origin=origin, destination=via, depart=depart, arrive=leg1_arr),
-                        Leg(flight_number=f"{airline}{leg_rng.randint(100, 989)}", origin=via,
+                second = str(leg_rng.randint(100, 989))
+                legs = [Leg(flight_number=number, carrier=airline, number=number[len(airline):], origin=origin,
+                            destination=via, depart=depart, arrive=leg1_arr),
+                        Leg(flight_number=f"{airline}{second}", carrier=airline, number=second, origin=via,
                             destination=destination, depart=leg2_dep, arrive=arrive)]
                 if leg2_dep >= arrive or to_utc(leg2_dep, via) >= arrive_utc:
                     legs = []

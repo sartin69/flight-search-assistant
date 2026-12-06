@@ -37,7 +37,7 @@ The bot remembers each person's search, so a follow-up only changes what it ment
 | "any time", "stops are fine", "any airline", "no budget" | Removes that filter |
 | "Doha to Delhi tomorrow" (a new route) | Starts a fresh search |
 | "1", "option 2", "second one", "book 3" | Picks a flight, saves a lead, sends the booking link |
-| "contact me", "call me", "agent" | Saves a lead for a callback |
+| "separate tickets", "self transfer" | Also looks for two separate tickets through a hub (one date only) |
 | "new search", "reset" | Clears everything |
 
 If something is missing, it asks: "I want to fly to Delhi" → *"Where are you flying from?"* → "Abu Dhabi" → *"What date?"* → "tomorrow" → results. If nothing matches, it says which filter to drop ("Dropping the time of day filter gives 4 options. Reply *any time*").

@@ -94,3 +94,21 @@ def test_best_ranking_pushes_very_long_trips_down():
 
     quick, cheap_slow = trip(1900, 14), trip(1714, 39, layover_h=20)
     assert rank_key(quick, "best") < rank_key(cheap_slow, "best")
+
+
+def test_google_booking_url_matches_googles_own():
+    from datetime import datetime
+    from app.flights.links import google_booking_url
+    from app.models import Flight, Leg
+    legs = [Leg(flight_number="BA136", carrier="BA", number="136", origin="DEL", destination="LHR",
+                depart=datetime(2026, 12, 9, 7, 30), arrive=datetime(2026, 12, 9, 11, 55)),
+            Leg(flight_number="BA834", carrier="BA", number="834", origin="LHR", destination="DUB",
+                depart=datetime(2026, 12, 9, 15, 25), arrive=datetime(2026, 12, 9, 16, 55))]
+    f = Flight(flight_id="x", airline="BA", airline_name="British Airways", flight_number="BA136 / BA834",
+               origin="DEL", destination="DUB", depart=legs[0].depart, arrive=legs[1].arrive, stops=1,
+               price_aed=1907, legs=legs)
+    # The tfs Google itself opened for this flight (captured in the browser on 6 Dec 2026).
+    assert google_booking_url(f) == (
+        "https://www.google.com/travel/flights/booking?tfs=CBwQAhpgEgoyMDI2LTEyLTA5Ih8KA0RFTBIKMjAyNi0xMi0wORoDTEhSKgJC"
+        "QTIDMTM2Ih8KA0xIUhIKMjAyNi0xMi0wORoDRFVCKgJCQTIDODM0agcIARIDREVMcgcIARIDRFVCQAFIAXABggELCP___________wGYAQI"
+        "&hl=en-US&curr=AED")

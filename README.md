@@ -1,6 +1,6 @@
 # WhatsApp Flight Search Assistant
 
-Type the flight you want in plain English on WhatsApp, for example *"Dubai to Mumbai next Friday, under 900 AED, morning, direct only"*. The assistant pulls out your requirements, searches flights, applies your filters and replies with the best matches plus links to book them on Google Flights or Skyscanner. You can refine with messages like *"cheaper"*, *"evening instead"* or *"day after"*. When you pick an option or ask to be contacted, it saves a lead in a CRM.
+Type the flight you want in plain English on WhatsApp, for example *"Dubai to Mumbai next Friday, under 900 AED, morning, direct only"*. The assistant pulls out your requirements, searches flights, applies your filters and replies with the best matches plus links to book them on Google Flights or Skyscanner. You can refine with messages like *"cheaper"*, *"evening instead"* or *"day after"*. When you pick an option it shows that flight's details (each leg, aircraft, layovers, baggage and fare-rule links, and with a SerpApi key the price on every booking website) and saves a lead in a CRM.
 
 > **Scope:** this is a **search and filtering assistant**. It does not take payments or book tickets. Every result links to a real booking site.
 
@@ -22,7 +22,7 @@ flowchart LR
     P --> G[Google Flights page<br/>fast-flights]
     P --> SA[SerpApi<br/>optional key]
     S --> K[Deep links<br/>Google Flights / Skyscanner]
-    D -->|pick / contact me| C{CRM}
+    D -->|pick a flight| C{CRM}
     C --> HS[HubSpot contact + deal]
     C --> LF[Local leads.jsonl]
 ```
@@ -30,8 +30,9 @@ flowchart LR
 1. **Extract.** The message becomes a `FlightQuery` with origin, destination, date (or several: "12 jan ± 2 days", "20-22 dec", "12, 14 or 16 jan"), budget and currency, time of day, stops, airline, cabin and checked bags. Places can be any of about 7,600 airports worldwide, named by city ("São Paulo"), airport ("Heathrow") or code ("JFK"). The default extractor is an offline rule parser that needs no key and no cost. An LLM extractor can be switched on, and the rule parser takes over whenever the LLM call fails.
 2. **Ask.** If origin, destination or date is missing, the bot asks one follow-up question at a time.
 3. **Search.** The provider chain tries live Google Flights results first, then SerpApi if you've configured a key. **The bot only ever shows live results.** If no live source answers, it says so and never makes up flights. Filters and ranking are the same whichever source answers. With flexible dates it searches each date (up to 7, several at once) and ranks them together. A 3-date and a 5-date search each took about 6 seconds on live Google Flights.
-4. **Reply and refine.** The bot sends the top 3 matches and accepts follow-ups: *cheaper*, *faster*, *evening instead*, *earlier/later*, *any time*, *direct only*, *1 stop is fine*, *day after/before*, *any airline*, or a new route. If nothing matches, it says which filter to drop.
-5. **Capture.** Replying `1`-`3` or *contact me* creates a HubSpot contact and a deal with the preferences attached, or a local JSON line if HubSpot isn't set up.
+4. **Reply and refine.** The bot sends the top 3 matches and accepts follow-ups: *cheaper*, *faster*, *evening instead*, *earlier/later*, *any time*, *direct only*, *1 stop is fine*, *day after/before*, *any airline*, *separate tickets*, or a new route. If nothing matches, it says which filter to drop. Results show total trip time and each layover ("🛬 Layover 3h30 in London Heathrow (LHR)").
+   *Separate tickets* (off by default, one date at a time) also searches origin → hub and hub → destination for up to 3 hubs on the way and shows a pair of separate tickets only when it beats the cheapest normal ticket, with a warning that a missed connection isn't protected.
+5. **Details and capture.** Replying `1`-`3` shows that flight: each leg with times, aircraft and legroom, layovers, total trip and time in the air, a link to Google's page for that exact flight (every website's price), the airline's official baggage page (from Google) and fare/refund page (hand-checked list for 8 airlines). With `SERPAPI_API_KEY` set it adds the cheapest website with its link, bags on that fare, refund notes and Google's low/typical/high price check (2 SerpApi searches per pick). It also saves a lead: a HubSpot contact and deal, or a local JSON line if HubSpot isn't set up.
 
 ## Results
 
@@ -88,7 +89,7 @@ All settings are environment variables. See [.env.example](.env.example).
 |---|---|---|
 | `auto` (default) | Google Flights → SerpApi (if key) | Live data only. If both fail, the bot replies that live data is unavailable. |
 | `google_flights` | Fetches the public Google Flights results page with [fast-flights](https://pypi.org/project/fast-flights/) and parses it with our own parser, which reads both Google's "top flights" and "other flights" sections and skips rows without a price | Free, no key. **Automated access is against Google's Terms of Service.** Keep it to light personal or demo use. The provider caches results for 15 minutes and starts at most one request per second. It can break when Google changes the page. |
-| `serpapi` | Google Flights results through [SerpApi](https://serpapi.com/pricing) | Free plan: 250 searches/month. The cleaner option if you share the bot. |
+| `serpapi` | Google Flights results through [SerpApi](https://serpapi.com/pricing) | Free plan: 250 searches/month. The cleaner option if you share the bot. With a key set, picking a flight also fetches its booking options (sellers, bags, refund notes, price insight). |
 
 Why not an official flight API? Amadeus closed its free self-service APIs in 2026. Duffel's free test mode only returns a fictional airline. Kaggle flight datasets cover Indian domestic routes without dates, so they can't answer "Dubai to Mumbai next Friday". Skyscanner and Kayak are deliberately not scraped because of their bot protection and terms. They appear only as links.
 
