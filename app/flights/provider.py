@@ -63,4 +63,11 @@ class ChainProvider:
                 continue
             if info is not None:
                 return info
+        # No API offers it: optionally read Google's seller list with a hidden browser.
+        from app.flights import cheapest_site
+        if cheapest_site.enabled():
+            try:
+                return cheapest_site.find_cheapest_site(flight, currency)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("cheapest-site lookup failed: %s", exc)
         return None
