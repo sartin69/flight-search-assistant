@@ -15,6 +15,7 @@ from app.env import load_dotenv
 load_dotenv()
 
 from app.config import build_provider
+from app.flights.provider import ProviderError
 from app.crm.base import get_crm
 from app.dialog import Assistant
 from app.extraction import Extractor
@@ -73,7 +74,10 @@ def extract(body: ExtractIn):
 def search_flights(query: FlightQuery, limit: int = 5, sort: str = "best"):
     if query.missing():
         raise HTTPException(422, f"missing fields: {query.missing()}")
-    results, _ = search(provider, query, limit=limit, sort=sort)
+    try:
+        results, _ = search(provider, query, limit=limit, sort=sort)
+    except ProviderError as exc:
+        raise HTTPException(503, f"live flight data unavailable: {exc}")
     return results
 
 

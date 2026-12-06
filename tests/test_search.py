@@ -1,13 +1,13 @@
 from datetime import date
 
 from app.flights.search import search, time_bucket
-from app.flights.synthetic import SyntheticProvider
+from tests.fake_flights import FakeFlights
 from app.models import FlightQuery
 
-P = SyntheticProvider()
+P = FakeFlights()
 
 
-def test_synthetic_is_deterministic():
+def test_fake_flights_are_deterministic():
     a = P.fetch("DXB", "BOM", date(2026, 12, 11))
     b = P.fetch("DXB", "BOM", date(2026, 12, 11))
     assert [f.model_dump() for f in a] == [f.model_dump() for f in b] and len(a) >= 10
@@ -45,3 +45,31 @@ def test_euro_budget_is_converted_and_unknown_currency_not_misread():
     odd, total = search(P, FlightQuery(**base, max_price=500, currency="XYZ"), limit=50)
     _, unfiltered = search(P, FlightQuery(**base), limit=50)
     assert total == unfiltered and odd[0].currency == "AED"
+
+
+class _Down:
+    name = "google_flights"
+
+    def fetch(self, *args, **kwargs):
+        raise RuntimeError("blocked")
+
+
+def test_no_made_up_flights_when_live_data_fails(tmp_path):
+    from app.crm.base import LocalCRM
+    from app.dialog import LIVE_DOWN, Assistant
+    from app.extraction import Extractor
+    from app.flights.provider import ChainProvider
+    from tests.conftest import TODAY
+
+    bot = Assistant(Extractor("none"), ChainProvider([_Down()]), LocalCRM(tmp_path / "l.jsonl"),
+                    today=lambda: TODAY)
+    reply = bot.handle("u", "Dubai to Mumbai next Friday")
+    assert reply.text == LIVE_DOWN and not reply.results
+
+
+def test_app_never_wires_a_fake_provider(monkeypatch):
+    from app.config import build_provider
+    for name in ("auto", "google_flights", "synthetic"):
+        monkeypatch.setenv("FLIGHT_PROVIDER", name)
+        chain = build_provider()
+        assert all(p.name in ("google_flights", "serpapi") for p in chain.providers)

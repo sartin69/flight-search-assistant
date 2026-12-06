@@ -12,8 +12,10 @@ from app.whatsapp import valid_signature
 
 
 def client():
-    from app.main import app
-    return TestClient(app)
+    import app.main as main
+    from tests.conftest import fake_provider
+    main.assistant.provider = main.provider = fake_provider()   # tests never hit Google
+    return TestClient(main.app)
 
 
 def test_chat_endpoint():

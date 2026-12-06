@@ -21,7 +21,6 @@ flowchart LR
     S --> P{Provider chain}
     P --> G[Google Flights page<br/>fast-flights]
     P --> SA[SerpApi<br/>optional key]
-    P --> SY[Synthetic data<br/>offline fallback]
     S --> K[Deep links<br/>Google Flights / Skyscanner]
     D -->|pick / contact me| C{CRM}
     C --> HS[HubSpot contact + deal]
@@ -30,7 +29,7 @@ flowchart LR
 
 1. **Extract.** The message becomes a `FlightQuery` with origin, destination, date (or several: "12 jan ± 2 days", "20-22 dec", "12, 14 or 16 jan"), budget and currency, time of day, stops, airline, cabin and checked bags. Places can be any of about 7,600 airports worldwide, named by city ("São Paulo"), airport ("Heathrow") or code ("JFK"). The default extractor is an offline rule parser that needs no key and no cost. An LLM extractor can be switched on, and the rule parser takes over whenever the LLM call fails.
 2. **Ask.** If origin, destination or date is missing, the bot asks one follow-up question at a time.
-3. **Search.** The provider chain tries live Google Flights results first, then SerpApi if you've configured a key, then synthetic data. Filters and ranking are the same whichever source answers. With flexible dates it searches each date (up to 7, several at once) and ranks them together. A 3-date and a 5-date search each took about 6 seconds on live Google Flights.
+3. **Search.** The provider chain tries live Google Flights results first, then SerpApi if you've configured a key. **The bot only ever shows live results.** If no live source answers, it says so and never makes up flights. Filters and ranking are the same whichever source answers. With flexible dates it searches each date (up to 7, several at once) and ranks them together. A 3-date and a 5-date search each took about 6 seconds on live Google Flights.
 4. **Reply and refine.** The bot sends the top 3 matches and accepts follow-ups: *cheaper*, *faster*, *evening instead*, *earlier/later*, *any time*, *direct only*, *1 stop is fine*, *day after/before*, *any airline*, or a new route. If nothing matches, it says which filter to drop.
 5. **Capture.** Replying `1`-`3` or *contact me* creates a HubSpot contact and a deal with the preferences attached, or a local JSON line if HubSpot isn't set up.
 
@@ -77,7 +76,7 @@ python -m eval.run_eval                     # main set, rule parser
 python -m eval.run_eval --set heldout       # held-out set
 ```
 
-The tests and the eval always use synthetic data and the offline parser, so they need no network and give the same results every run.
+The tests use a fake flight generator (`tests/fake_flights.py`) and the offline parser, so they need no network and give the same results every run. The bot itself can't use the fake generator.
 
 ## Configuration
 
@@ -87,10 +86,9 @@ All settings are environment variables. See [.env.example](.env.example).
 
 | Value | What it does | Cost / caveats |
 |---|---|---|
-| `auto` (default) | Google Flights → SerpApi (if key) → synthetic | |
+| `auto` (default) | Google Flights → SerpApi (if key) | Live data only. If both fail, the bot replies that live data is unavailable. |
 | `google_flights` | Fetches the public Google Flights results page with [fast-flights](https://pypi.org/project/fast-flights/) and parses it with our own parser, which reads both Google's "top flights" and "other flights" sections and skips rows without a price | Free, no key. **Automated access is against Google's Terms of Service.** Keep it to light personal or demo use. The provider caches results for 15 minutes and starts at most one request per second. It can break when Google changes the page. |
 | `serpapi` | Google Flights results through [SerpApi](https://serpapi.com/pricing) | Free plan: 250 searches/month. The cleaner option if you share the bot. |
-| `synthetic` | Generated schedules for any pair of airports worldwide, with flight times estimated from distance | Offline and reproducible. Airline names are labels only, and **times and prices are invented.** Replies say *"Demo data"*. |
 
 Why not an official flight API? Amadeus closed its free self-service APIs in 2026. Duffel's free test mode only returns a fictional airline. Kaggle flight datasets cover Indian domestic routes without dates, so they can't answer "Dubai to Mumbai next Friday". Skyscanner and Kayak are deliberately not scraped because of their bot protection and terms. They appear only as links.
 
@@ -134,12 +132,11 @@ app/
   extraction/rules.py   offline parser
   extraction/llm.py     Groq / Gemini / OpenAI-compatible and Claude extractors
   flights/google.py     Google Flights (fast-flights) and SerpApi providers
-  flights/synthetic.py  deterministic synthetic schedules
   flights/search.py     filtering, ranking, currency conversion, links
   crm/                  local JSONL and HubSpot lead capture
 eval/                   labelled queries, runner, RESULTS.md
-scripts/                HubSpot pipeline setup, synthetic CSV export
-tests/                  pytest suite (offline)
+scripts/                HubSpot pipeline setup
+tests/                  pytest suite (offline, fake flights in fake_flights.py)
 ```
 
 ## Limitations
@@ -148,4 +145,4 @@ tests/                  pytest suite (offline)
 - Searches are one-way for one adult. Return trips and passenger counts aren't parsed yet.
 - Sessions are kept in memory, so run a single worker or move them to Redis.
 - Airports come from the MIT-licensed [airportsdata](https://pypi.org/project/airportsdata/) package: about 7,600 airports worldwide with IATA codes, searchable by city name, airport name or code. When a city has several airports, the main one is picked from a curated list (London → LHR, New York → JFK) or by name. One-word city names that are also English words, such as Nice, Page or Orange, are only matched when capitalised or after "from" or "to".
-- Checked bags: the request is passed to Google Flights, but Google doesn't show bag fees for every airline. When it can't confirm, the reply tells the user to check the airline's fare options. Synthetic data adds an estimated bag fee.
+- Checked bags: the request is passed to Google Flights, but Google doesn't show bag fees for every airline. When it can't confirm, the reply tells the user to check the airline's fare options.
