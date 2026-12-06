@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import date
 from typing import Optional
 
@@ -61,7 +62,7 @@ Rules:
 PRESETS = {
     # provider: (base_url, default model, env var holding the key)
     "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-20b", "GROQ_API_KEY"),
-    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash",
+    "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.8-flash",
                "GEMINI_API_KEY"),
     "openai": ("https://api.openai.com/v1", "gpt-4.1-mini", "OPENAI_API_KEY"),
 }
@@ -114,14 +115,21 @@ class OpenAICompatExtractor:
         system = build_system_prompt(today, awaiting) + (
             "\nRespond with a single JSON object with exactly these keys: "
             + ", ".join(SCHEMA["required"]) + ".")
-        resp = self.http.post(f"{self.base_url}/chat/completions", json={
+        body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": message}],
             "response_format": {"type": "json_object"},
-        })
+        }
+        resp = self.http.post(f"{self.base_url}/chat/completions", json=body)
+        if resp.status_code == 400:  # provider without JSON mode: ask in the prompt only
+            body.pop("response_format")
+            resp = self.http.post(f"{self.base_url}/chat/completions", json=body)
         resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"]
-        return to_query(json.loads(content))
+        content = resp.json()["choices"][0]["message"]["content"] or ""
+        match = re.search(r"\{.*\}", content, re.S)
+        if not match:
+            raise ValueError(f"no JSON in model reply: {content[:200]!r}")
+        return to_query(json.loads(match.group(0)))
 
 
 class ClaudeExtractor:
