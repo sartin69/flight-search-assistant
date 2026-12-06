@@ -66,7 +66,8 @@ def parse_row_label(label: str, origin: str, destination: str, day: date, cabin:
         minutes = int(lay["h"] or 0) * 60 + int(lay["m"] or 0)
         code = _airport_code(lay["airport"], lay["city"]) or lay["city"]
         layovers.append((code, minutes))
-    airlines = [a.strip() for a in re.split(r",\s*|\s+and\s+", m["airlines"]) if a.strip()]
+    names = re.split(r"\.\s*Operated by\b", m["airlines"])[0]   # "Air India and Air France. Operated by HOP!"
+    airlines = [a.strip() for a in re.split(r",\s*|\s+and\s+", names) if a.strip()]
     stops = 0 if m["nonstop"] else int(m["stops"])
     return Flight(
         flight_id=f"GB-{origin}{destination}-{day:%Y%m%d}-{index:02d}",
