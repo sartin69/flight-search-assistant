@@ -4,31 +4,31 @@
   "model": "gemini-3.5-flash-lite",
   "reference_date": "2026-12-06",
   "n": 40,
-  "exact_match": 0.825,
+  "exact_match": 0.9,
   "field_accuracy": {
     "origin": 1.0,
-    "destination": 0.95,
-    "depart_date": 0.9,
+    "destination": 1.0,
+    "depart_date": 0.975,
     "max_price": 1.0,
     "currency": 1.0,
-    "time_of_day": 0.975,
+    "time_of_day": 0.95,
     "max_stops": 1.0,
     "airline": 1.0,
     "cabin": 0.975
   },
-  "overall_field_accuracy": 0.9777777777777777,
+  "overall_field_accuracy": 0.9888888888888889,
   "recall_on_stated_fields": {
     "origin": 1.0,
-    "destination": 0.95,
-    "depart_date": 0.8974358974358975,
+    "destination": 1.0,
+    "depart_date": 0.9743589743589743,
     "max_price": 1.0,
     "currency": 1.0,
-    "time_of_day": 0.9375,
+    "time_of_day": 0.875,
     "max_stops": 1.0,
     "airline": 1.0,
     "cabin": 0.8333333333333334
   },
-  "seconds": 10.1,
+  "seconds": 236.6,
   "llm_errors_excluded": 0,
   "failures": [
     {
@@ -54,17 +54,6 @@
       "used": "llm"
     },
     {
-      "id": 13,
-      "message": "Abu Dhabi - Bengaluru next Tuesday, direct, etihad please",
-      "wrong": {
-        "depart_date": {
-          "expected": "2026-12-08",
-          "got": "2026-12-15"
-        }
-      },
-      "used": "llm"
-    },
-    {
       "id": 14,
       "message": "Need to reach Karachi from Dubai by tonight",
       "wrong": {
@@ -76,38 +65,12 @@
       "used": "llm"
     },
     {
-      "id": 19,
-      "message": "Kochi to Abu Dhabi next week, air india express, up to 10k INR",
+      "id": 39,
+      "message": "Flight from Doha to Delhi on Friday the 18th, late evening",
       "wrong": {
-        "depart_date": {
-          "expected": "2026-12-13",
-          "got": "2026-12-14"
-        }
-      },
-      "used": "llm"
-    },
-    {
-      "id": 31,
-      "message": "Abu Dhabi to London on Sunday, business, 1 stop is fine",
-      "wrong": {
-        "destination": {
-          "expected": "LHR",
-          "got": null
-        },
-        "depart_date": {
-          "expected": "2026-12-13",
-          "got": "2026-12-06"
-        }
-      },
-      "used": "llm"
-    },
-    {
-      "id": 38,
-      "message": "dubai to london 2 jan, budget £450, direct",
-      "wrong": {
-        "destination": {
-          "expected": "LHR",
-          "got": null
+        "time_of_day": {
+          "expected": "evening",
+          "got": "night"
         }
       },
       "used": "llm"

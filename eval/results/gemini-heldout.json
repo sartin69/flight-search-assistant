@@ -4,10 +4,10 @@
   "model": "gemini-3.5-flash-lite",
   "reference_date": "2026-12-06",
   "n": 12,
-  "exact_match": 0.75,
+  "exact_match": 0.8333333333333334,
   "field_accuracy": {
-    "origin": 0.9166666666666666,
-    "destination": 0.9166666666666666,
+    "origin": 1.0,
+    "destination": 1.0,
     "depart_date": 0.9166666666666666,
     "max_price": 1.0,
     "currency": 1.0,
@@ -16,10 +16,10 @@
     "airline": 1.0,
     "cabin": 0.9166666666666666
   },
-  "overall_field_accuracy": 0.9629629629629629,
+  "overall_field_accuracy": 0.9814814814814815,
   "recall_on_stated_fields": {
-    "origin": 0.9166666666666666,
-    "destination": 0.9166666666666666,
+    "origin": 1.0,
+    "destination": 1.0,
     "depart_date": 0.9166666666666666,
     "max_price": 1.0,
     "currency": 1.0,
@@ -28,7 +28,7 @@
     "airline": null,
     "cabin": 0.5
   },
-  "seconds": 115.9,
+  "seconds": 70.1,
   "llm_errors_excluded": 0,
   "failures": [
     {
@@ -43,24 +43,9 @@
       "used": "llm"
     },
     {
-      "id": 106,
-      "message": "not emirates pls, dubai-london 20 dec",
-      "wrong": {
-        "destination": {
-          "expected": "LHR",
-          "got": null
-        }
-      },
-      "used": "llm"
-    },
-    {
       "id": 112,
       "message": "returning to dubai from london on jan 4th, premium eco",
       "wrong": {
-        "origin": {
-          "expected": "LHR",
-          "got": null
-        },
         "cabin": {
           "expected": "premium_economy",
           "got": null

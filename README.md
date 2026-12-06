@@ -41,9 +41,11 @@ Extraction accuracy is measured on 40 hand-labelled messages, plus a 12-message 
 | Extractor | Main set (40): field accuracy | Main set: whole query exact | Held-out (12): field accuracy | Held-out: whole query exact |
 |---|---:|---:|---:|---:|
 | Rule parser (offline, free) | 99.4% | **95%** | 90.7% | 33% |
-| Gemini 3.5 Flash-Lite (free tier) | 97.8% | 82% | **96.3%** | **75%** |
+| Gemini 3.5 Flash-Lite (free tier) | 98.9% | 90% | **98.1%** | **83%** |
 
-What this shows: the rule parser wins on tidy requests like the ones it was written against. On messy, real chat language (typos, Hinglish, "around new year") it gets only a third of messages fully right, while Gemini gets three quarters. Gemini's misses are mostly about conventions, not understanding: it leaves "London" blank instead of choosing Heathrow, reads "next Tuesday" as the Tuesday of next week, and sometimes drops "premium economy". The bot uses the LLM when a key is set and falls back to the rule parser when the LLM call fails. All 52 Gemini scores are real LLM answers: timed-out calls are retried, never replaced by rule-parser output.
+What this shows: the rule parser wins narrowly on tidy requests like the ones it was written against. On messy, real chat language (typos, Hinglish, "around new year") it gets only a third of messages fully right, while Gemini gets 83%. Gemini's remaining misses are conventions rather than understanding: it skips "premium economy", reads "this weekend" as Friday, and "late evening" as night. All 52 Gemini scores are real LLM answers: timed-out calls are retried, never replaced by rule-parser output. The bot uses the LLM when a key is set and falls back to the rule parser when the call fails.
+
+An earlier version of the prompt pasted all 7,600 airports into every request (~28k tokens). It scored 82% / 75% and hit the free tier's tokens-per-minute limit. Asking Gemini for a code *or* a city name and resolving it locally cut each request to ~400 tokens and fixed every place-name miss ("London" → LHR).
 
 Caveat: the same person wrote the parser and the main labels, so the main-set score is optimistic. The held-out set is the more honest number.
 
