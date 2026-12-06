@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from functools import lru_cache
 from datetime import date
 from typing import Optional
 
@@ -88,7 +89,7 @@ PROMPT_VERSION = 4  # bump when SYSTEM changes, so eval caches don't mix prompt 
 METRO_CODES = {"LON": "LHR", "NYC": "JFK", "PAR": "CDG", "TYO": "HND", "MIL": "MXP", "ROM": "FCO",
                "MOW": "SVO", "WAS": "IAD", "CHI": "ORD", "BJS": "PEK", "SEL": "ICN", "OSA": "KIX",
                "STO": "ARN", "BUE": "EZE", "SAO": "GRU", "RIO": "GIG", "YTO": "YYZ", "YMQ": "YUL",
-               "JKT": "CGK", "DXB": "DXB"}
+               "JKT": "CGK", "DXB": "DXB", "TCI": "TFS"}
 
 
 def resolve_place(value) -> Optional[str]:
@@ -99,7 +100,16 @@ def resolve_place(value) -> Optional[str]:
     code = METRO_CODES.get(text.upper(), text.upper())
     if len(code) == 3 and code in AIRPORTS:
         return code
+    if (metro := _metro_codes().get(code)):  # IATA city codes like REK (Reykjavik), LON, NYC
+        return city_index().get(fold(metro))
     return city_index().get(fold(text))
+
+
+@lru_cache(maxsize=1)
+def _metro_codes() -> dict[str, str]:
+    """IATA multi-airport city code -> city name, from airportsdata."""
+    import airportsdata
+    return {code: info["name"] for code, info in airportsdata.load_iata_macs().items()}
 
 
 def _iso(value) -> Optional[date]:

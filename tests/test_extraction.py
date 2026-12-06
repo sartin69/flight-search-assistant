@@ -82,3 +82,9 @@ def test_llm_places_resolved_through_gazetteer():
 def test_llm_prompt_stays_small():
     from app.extraction.llm import build_system_prompt
     assert len(build_system_prompt(TODAY, None)) < 4000
+
+
+def test_llm_city_codes_resolve_to_airports():
+    from app.extraction.llm import _metro_codes, resolve_place
+    assert resolve_place("REK") == "KEF" and resolve_place("LON") == "LHR"
+    assert all(resolve_place(code) for code in _metro_codes())
