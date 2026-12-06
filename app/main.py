@@ -10,6 +10,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
+from app.env import load_dotenv
+
+load_dotenv()
+
 from app.config import build_provider
 from app.crm.base import get_crm
 from app.dialog import Assistant
