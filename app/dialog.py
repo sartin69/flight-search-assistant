@@ -16,11 +16,11 @@ from app.crm.base import CRM, Lead
 from app.extraction import Extractor
 from app.flights.currency import supported
 from app.flights.details import format_details
-from app.flights.links import skyscanner_url
+from app.flights.links import google_flights_url, skyscanner_url
 from app.flights.split import find_split_trips
 from app.flights.provider import FlightProvider, ProviderError
 from app.flights.search import search, time_bucket
-from app.models import FlightQuery, FlightResult, TimeOfDay
+from app.models import Cabin, FlightQuery, FlightResult, TimeOfDay
 
 QUESTIONS = {
     "origin": "Where are you flying from?",
@@ -320,7 +320,13 @@ class Assistant:
             if total:
                 return (f"No flights match all of that. Dropping the {fieldname.replace('_', ' ')} filter "
                         f"gives {total} option(s). Reply *{phrase}* to see them, or change the date.")
-        return "I couldn't find any flights for that route and date. Try another date?"
+        # Google often doesn't list small-airport routes (e.g. Jodhpur to Dublin) in the page the bot
+        # reads straight away, even though its full site finds them a few seconds later.
+        link = google_flights_url(q.origin, q.destination, q.depart_date, q.cabin or Cabin.economy,
+                                  (q.currency if supported(q.currency) else "AED") or "AED")
+        return ("Google didn't give me ready results for this route and date. For smaller airports it "
+                f"sometimes needs a few more seconds, so here's the full Google Flights search: {link}\n"
+                "Or try a nearby bigger airport, or another date.")
 
     @staticmethod
     def _format(q: FlightQuery, results: list[FlightResult], total: int, provider: Optional[str],
