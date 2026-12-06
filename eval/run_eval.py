@@ -40,7 +40,9 @@ def score(provider: str, query_set: str = "queries", delay: float = 0.0) -> dict
     per_field = {f: 0 for f in FIELDS}
     present = {f: [0, 0] for f in FIELDS}   # [correct, labelled non-null]
     exact, rows, started = 0, [], time.time()
-    cache_path = HERE / "results" / f".cache-{provider}-{getattr(extractor.llm, 'model', 'rules')}.json"
+    from app.extraction.llm import PROMPT_VERSION
+    cache_path = (HERE / "results" /
+                  f".cache-{provider}-{getattr(extractor.llm, 'model', 'rules')}-p{PROMPT_VERSION}.json")
     cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
     for case in cases:
         if delay and extractor.llm and case["message"] not in cache:
