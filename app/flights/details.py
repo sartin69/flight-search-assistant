@@ -82,6 +82,11 @@ def format_details(result: FlightResult, booking: Optional[BookingInfo] = None) 
                          f"{_later(leg.arrive, f.depart)}{plane}")
             if i in layovers:
                 lines.append(f"   🛬 Layover {_hm(layovers[i])} in {place_label(leg.destination)}")
+    if not legs:
+        lines.append(f"{place_label(f.origin)} {f.depart:%H:%M} → {place_label(f.destination)} {f.arrive:%H:%M}"
+                     f"{_later(f.arrive, f.depart)}")
+        for code, minutes in f.layovers:
+            lines.append(f"   🛬 Layover {_hm(minutes)} in {place_label(code)}")
     in_air = f.duration_minutes - sum(m for _, m in f.layovers)
     total = f"⏱ Total trip {_hm(f.duration_minutes)}"
     lines.append(total + (f" ({_hm(in_air)} in the air)" if f.layovers else ""))
