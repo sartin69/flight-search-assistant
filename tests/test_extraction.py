@@ -1,0 +1,50 @@
+from datetime import date
+
+from app.extraction.llm import to_query
+from app.extraction.rules import extract
+from tests.conftest import TODAY
+
+
+def q(text):
+    return extract(text, TODAY).query
+
+
+def test_flagship_example():
+    r = q("Dubai to Mumbai next Friday, under 900 AED, morning, direct only")
+    assert (r.origin, r.destination, r.depart_date) == ("DXB", "BOM", date(2026, 12, 11))
+    assert (r.max_price, r.currency, r.time_of_day.value, r.max_stops) == (900, "AED", "morning", 0)
+
+
+def test_from_to_order_reversed():
+    r = q("flying to Delhi from Abu Dhabi tomorrow")
+    assert (r.origin, r.destination) == ("AUH", "DEL")
+
+
+def test_fly_dubai_is_not_the_airline():
+    r = q("I want to fly Dubai to Bangalore on 24 dec")
+    assert r.airline is None and r.origin == "DXB"
+
+
+def test_passenger_count_is_not_a_budget():
+    assert q("Dubai to Mumbai for 2 people on 16 dec").max_price is None
+
+
+def test_k_suffix_and_rupee_symbol():
+    r = q("Delhi to Dubai budget ₹15k")
+    assert (r.max_price, r.currency) == (15000, "INR")
+
+
+def test_single_city_is_unassigned():
+    r = extract("Mumbai", TODAY)
+    assert r.query.origin is None and r.unassigned_cities == ["BOM"]
+
+
+def test_past_date_rolls_to_next_year():
+    assert q("DXB to BOM on 3 jan").depart_date == date(2027, 1, 3)
+
+
+def test_llm_output_is_validated():
+    r = to_query({"origin": "dxb", "destination": "XXX", "airline": "ZZ", "max_price": 500,
+                  "time_of_day": "dusk", "cabin": "business"})
+    assert r.origin == "DXB" and r.destination is None and r.airline is None
+    assert r.currency == "AED" and r.time_of_day is None and r.cabin.value == "business"

@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest>=8
+anthropic>=0.70     # only for LLM_PROVIDER=claude

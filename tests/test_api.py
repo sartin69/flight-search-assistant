@@ -1,0 +1,55 @@
+import base64
+import hashlib
+import hmac
+
+import httpx
+from fastapi.testclient import TestClient
+
+from app.crm.base import Lead
+from app.crm.hubspot import HubSpotCRM
+from app.models import FlightQuery
+from app.whatsapp import valid_signature
+
+
+def client():
+    from app.main import app
+    return TestClient(app)
+
+
+def test_chat_endpoint():
+    r = client().post("/chat", json={"user_id": "t1", "message": "Dubai to Mumbai next Friday"})
+    assert r.status_code == 200 and r.json()["reply"]
+
+
+def test_twilio_webhook_returns_twiml():
+    r = client().post("/webhook/twilio", data={"From": "whatsapp:+971500000002", "Body": "hi"})
+    assert r.status_code == 200 and r.text.startswith("<?xml") and "<Message>" in r.text
+
+
+def test_twilio_signature():
+    params = {"Body": "hi", "From": "whatsapp:+1"}
+    url = "https://example.ngrok.app/webhook/twilio"
+    payload = url + "".join(k + params[k] for k in sorted(params))
+    sig = base64.b64encode(hmac.new(b"secret", payload.encode(), hashlib.sha1).digest()).decode()
+    assert valid_signature("secret", url, params, sig)
+    assert not valid_signature("secret", url, params, "bad")
+
+
+def test_hubspot_contact_and_deal_requests():
+    calls = []
+
+    def handler(request: httpx.Request):
+        calls.append((request.method, request.url.path))
+        if request.url.path.endswith("/contacts/search"):
+            return httpx.Response(200, json={"results": []})
+        if request.url.path.endswith("/contacts"):
+            return httpx.Response(201, json={"id": "c1"})
+        return httpx.Response(201, json={"id": "d1"})
+
+    http = httpx.Client(base_url="https://api.hubapi.com", transport=httpx.MockTransport(handler))
+    crm = HubSpotCRM("token", client=http)
+    out = crm.capture(Lead(phone="+971500000003", stage="contact_requested",
+                           query=FlightQuery(origin="DXB", destination="BOM")))
+    assert out == {"crm": "hubspot", "contact_id": "c1", "deal_id": "d1"}
+    assert [p for _, p in calls] == ["/crm/v3/objects/contacts/search", "/crm/v3/objects/contacts",
+                                     "/crm/v3/objects/deals"]

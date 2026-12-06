@@ -1,0 +1,91 @@
+"""FastAPI service: WhatsApp webhook, JSON chat API, and a small web chat page."""
+from __future__ import annotations
+
+import logging
+import os
+from datetime import date
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel
+
+from app.config import build_provider
+from app.crm.base import get_crm
+from app.dialog import Assistant
+from app.extraction import Extractor
+from app.flights.search import search
+from app.models import FlightQuery, FlightResult
+from app.whatsapp import twiml, valid_signature
+
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+
+app = FastAPI(title="Flight Search Assistant",
+              description="Search and filtering assistant. It links to booking sites; it does not book.")
+extractor = Extractor()
+provider = build_provider()
+assistant = Assistant(extractor, provider, get_crm())
+
+
+class ChatIn(BaseModel):
+    user_id: str = "web-demo"
+    message: str
+
+
+class ChatOut(BaseModel):
+    reply: str
+    query: FlightQuery | None = None
+    results: list[FlightResult] = []
+    lead: dict | None = None
+    extractor: str | None = None
+    provider: str | None = None
+
+
+class ExtractIn(BaseModel):
+    message: str
+    today: date | None = None
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "extractor": extractor.provider, "providers": [
+        p.name for p in getattr(provider, "providers", [provider])]}
+
+
+@app.post("/chat", response_model=ChatOut)
+def chat(body: ChatIn):
+    r = assistant.handle(body.user_id, body.message)
+    return ChatOut(reply=r.text, query=r.query, results=r.results, lead=r.lead,
+                   extractor=r.extractor, provider=r.provider)
+
+
+@app.post("/extract")
+def extract(body: ExtractIn):
+    query, unassigned = extractor.extract(body.message, body.today or date.today())
+    return {"query": query, "unassigned_cities": unassigned, "extractor": extractor.last_used}
+
+
+@app.post("/search", response_model=list[FlightResult])
+def search_flights(query: FlightQuery, limit: int = 5, sort: str = "best"):
+    if query.missing():
+        raise HTTPException(422, f"missing fields: {query.missing()}")
+    results, _ = search(provider, query, limit=limit, sort=sort)
+    return results
+
+
+@app.post("/webhook/twilio")
+async def twilio_webhook(request: Request):
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    token = os.getenv("TWILIO_AUTH_TOKEN")
+    if token:
+        url = os.getenv("PUBLIC_WEBHOOK_URL") or str(request.url)
+        if not valid_signature(token, url, form, request.headers.get("X-Twilio-Signature", "")):
+            raise HTTPException(403, "invalid Twilio signature")
+    sender = form.get("From", "unknown").removeprefix("whatsapp:")
+    reply = assistant.handle(sender, form.get("Body", ""))
+    return Response(twiml(reply.text), media_type="application/xml")
+
+
+@app.get("/", response_class=HTMLResponse)
+def web_chat():
+    return (Path(__file__).parent / "static" / "chat.html").read_text(encoding="utf-8")
