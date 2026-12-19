@@ -23,7 +23,7 @@ load_dotenv()
 HERE = Path(__file__).parent
 TODAY = date(2026, 12, 6)
 FIELDS = ["origin", "destination", "depart_date", "max_price", "currency",
-          "time_of_day", "max_stops", "airline", "cabin", "checked_bags", "flex_days", "alt_dates"]
+          "time_of_day", "max_stops", "airline", "cabin", "checked_bags", "flex_days", "alt_dates", "via"]
 
 
 def normalise(query) -> dict:
@@ -158,7 +158,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--provider", default="rules", help="rules | groq | gemini | openai | claude")
     ap.add_argument("--set", default="queries",
-                    help="queries (40 main) | heldout (12 messy) | fresh (12, flexible dates etc.)")
+                    help="queries (40 main) | heldout (12 messy) | fresh (12, flexible dates etc.) | "
+                         "newfeatures (15: date ranges, month typos, layover cities)")
     ap.add_argument("--delay", type=float, default=None,
                     help="seconds between LLM calls (default 7 for LLMs, to fit 10 requests/minute)")
     ap.add_argument("--no-overrides", action="store_true",

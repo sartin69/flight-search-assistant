@@ -299,9 +299,14 @@ def _parse_date(text: str, today: date) -> DateInfo:
             else:
                 dates = [d for d in [_roll_year(today, month, day)] if d]
     elif m := re.search(rf"\b(?:on\s+(?:the\s+)?|the\s+)(\d{{1,2}})(st|nd|rd|th)\b", text):
-        # "on the 23rd": this month, or next month if that day has passed
+        # "on the 23rd": this month, or next month if that day has passed. A month named elsewhere
+        # in the message ("in february, on the 12th") wins.
         day = int(m[1])
-        for k in range(3):
+        months = "|".join(sorted(MONTHS, key=len, reverse=True))
+        if named := re.search(rf"\b({months})\b", text):
+            if (d := _roll_year(today, MONTHS[named[1]], day)):
+                dates, info.explicit = [d], True
+        for k in range(0 if dates else 3):
             month, year = (today.month + k - 1) % 12 + 1, today.year + (today.month + k - 1) // 12
             try:
                 candidate = date(year, month, day)

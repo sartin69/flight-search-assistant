@@ -4,23 +4,24 @@ Main set: 40 hand-labelled messages, reference date 2026-12-06 (Sunday). A field
 
 The *heldout* set (12 messy messages: typos, Hinglish, negations, vague dates) was written after the parser. The *fresh* set (12 messages: flexible and multiple dates, Hinglish, typos) was written before the flexible-date code, so it is the closest to an unseen test, though the code was written knowing it.
 
-| Field | gemini (gemini-3.5-flash-lite) / queries | gemini-raw (gemini-3.5-flash-lite) / queries | rules / queries | gemini (gemini-3.5-flash-lite) / heldout | gemini-raw (gemini-3.5-flash-lite) / heldout | rules / heldout | gemini (gemini-3.5-flash-lite) / fresh | gemini-raw (gemini-3.5-flash-lite) / fresh | rules / fresh |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| origin | 100% | 100% | 100% | 100% | 100% | 92% | 100% | 100% | 92% |
-| destination | 100% | 100% | 100% | 100% | 100% | 92% | 100% | 100% | 92% |
-| depart_date | 100% | 98% | 98% | 92% | 92% | 83% | 100% | 92% | 100% |
-| max_price | 100% | 100% | 100% | 100% | 100% | 100% | 92% | 92% | 100% |
-| currency | 100% | 100% | 100% | 100% | 100% | 100% | 92% | 92% | 100% |
-| time_of_day | 98% | 98% | 100% | 100% | 100% | 83% | 100% | 100% | 100% |
-| max_stops | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
-| airline | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
-| cabin | 100% | 98% | 100% | 100% | 92% | 100% | 100% | 92% | 100% |
-| checked_bags | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
-| flex_days | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
-| alt_dates | 100% | 98% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
-| **all fields** | **99.8%** | **99.2%** | **99.8%** | **99.3%** | **98.6%** | **95.8%** | **98.6%** | **97.2%** | **98.6%** |
-| **exact match (whole query)** | **98%** | **92%** | **98%** | **92%** | **83%** | **58%** | **92%** | **83%** | **92%** |
-| messages scored | 40 | 40 | 40 | 12 | 12 | 12 | 12 | 12 | 12 |
+| Field | gemini (gemini-3.5-flash-lite) / queries | gemini-raw (gemini-3.5-flash-lite) / queries | rules / queries | gemini (gemini-3.5-flash-lite) / heldout | gemini-raw (gemini-3.5-flash-lite) / heldout | rules / heldout | gemini (gemini-3.5-flash-lite) / fresh | gemini-raw (gemini-3.5-flash-lite) / fresh | rules / fresh | rules / newfeatures |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| origin | 100% | 100% | 100% | 100% | 100% | 92% | 100% | 100% | 92% | 100% |
+| destination | 100% | 100% | 100% | 100% | 100% | 92% | 100% | 100% | 92% | 100% |
+| depart_date | 100% | 98% | 98% | 92% | 92% | 83% | 100% | 92% | 100% | 100% |
+| max_price | 100% | 100% | 100% | 100% | 100% | 100% | 92% | 92% | 100% | 100% |
+| currency | 100% | 100% | 100% | 100% | 100% | 100% | 92% | 92% | 100% | 100% |
+| time_of_day | 98% | 98% | 100% | 100% | 100% | 83% | 100% | 100% | 100% | 100% |
+| max_stops | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| airline | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| cabin | 100% | 98% | 100% | 100% | 92% | 100% | 100% | 92% | 100% | 100% |
+| checked_bags | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| flex_days | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| alt_dates | 100% | 98% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| via | n/a | n/a | 100% | n/a | n/a | 100% | n/a | n/a | 100% | 100% |
+| **all fields** | **99.8%** | **99.2%** | **99.8%** | **99.3%** | **98.6%** | **96.2%** | **98.6%** | **97.2%** | **98.7%** | **100.0%** |
+| **exact match (whole query)** | **98%** | **92%** | **98%** | **92%** | **83%** | **58%** | **92%** | **83%** | **92%** | **100%** |
+| messages scored | 40 | 40 | 40 | 12 | 12 | 12 | 12 | 12 | 12 | 15 |
 
 ## Misses: gemini / queries
 
@@ -65,3 +66,7 @@ The *heldout* set (12 messy messages: typos, Hinglish, negations, vague dates) w
 ## Misses: rules / fresh
 
 - #209 “Riyadh to Mumbay on the 23rd, cheapest, 2 checked bags”: origin: expected `RUH`, got `None`; destination: expected `BOM`, got `None`
+
+## Misses: rules / newfeatures
+
+None.

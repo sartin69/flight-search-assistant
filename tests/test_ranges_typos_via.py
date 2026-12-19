@@ -312,3 +312,8 @@ def test_every_panel_button_works(assistant):
 
 def test_filter_panel_before_any_search(assistant):
     assert "Search for a flight first" in assistant.handle("u", "show filters").text
+
+
+def test_month_named_away_from_the_day():
+    q = rules.extract(fix_month_typos("Dubai to Kochi in febrari, on the 12th"), TODAY).query
+    assert q.depart_date == date(2027, 2, 12)

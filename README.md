@@ -52,19 +52,22 @@ Telegram and the browser chat are the live channels. The code also has WhatsApp 
 
 ## Results
 
-Extraction accuracy is measured on three hand-labelled sets, 12 fields per message ([eval/RESULTS.md](eval/RESULTS.md) has the full table and every miss):
+Extraction accuracy is measured on four hand-labelled sets, 13 fields per message (the 13th, the layover city, was added on 19 Dec) ([eval/RESULTS.md](eval/RESULTS.md) has the full table and every miss):
 
 - **Main (40):** tidy requests, written alongside the parser.
 - **Held-out (12):** messy input (typos, Hinglish, negations, vague dates), written after the parser.
 - **Fresh (12):** flexible and multiple dates, Hinglish, a typo. Written *before* the flexible-date code. The code was written knowing these messages, so the set isn't fully blind.
+- **New features (15):** date ranges ("5th january till 7th january", "30 dec to 2 jan"), misspelt months ("febrari", "janury", "aprl") and layover cities ("via Delhi", "Dubai to Mumbai to Jodhpur", "with a Mumbai layover"). Written the same day as that code, by the same person, so it checks the features work rather than how well they generalise. Its first run found one real bug ("in febrari, on the 12th" was read as 12 Dec), fixed before the score below.
 
 Whole message exactly right (field accuracy in brackets):
 
-| Extractor | Main (40) | Held-out (12) | Fresh (12) |
-|---|---:|---:|---:|
-| Rule parser (offline, free) | 98% (99.8%) | 58% (95.8%) | 92% (98.6%) |
-| Gemini 3.5 Flash-Lite alone | 92% (99.2%) | 83% (98.6%) | 83% (97.2%) |
-| **Gemini + rule overrides (what the bot runs)** | **98% (99.8%)** | **92% (99.3%)** | **92% (98.6%)** |
+| Extractor | Main (40) | Held-out (12) | Fresh (12) | New features (15) |
+|---|---:|---:|---:|---:|
+| Rule parser (offline, free) | 98% (99.8%) | 58% (96.2%) | 92% (98.7%) | 100% (100%) |
+| Gemini 3.5 Flash-Lite alone | 92% (99.2%) | 83% (98.6%) | 83% (97.2%) | not run yet |
+| **Gemini + rule overrides (what the bot runs)** | **98% (99.8%)** | **92% (99.3%)** | **92% (98.6%)** | not run yet |
+
+Rule-parser rows were re-run on 19 Dec with 13 fields; the exact-match scores didn't change. The Gemini rows are from the earlier prompt (12 fields) and need a re-run with the current prompt, which knows about layovers and date ranges.
 
 What this shows: the rule parser is precise on wording it knows but brittle on typos and slang. Gemini reads messy chat well but slips on conventions: it misses "premium eco", reads "3/2" as 2 March and "this weekend" as Friday. So the bot uses both. Gemini fills every field, and wherever the rules read the wording unambiguously (a written date, a date list or range, ± N days, a named cabin, a currency, a bag count) the rule value wins. The combination is as good as or better than either engine alone on every set. Three misses remain: "late evening" (read as night), "around new year" (31 Dec instead of 1 Jan) and "around 1200 AED", where Gemini sets a hard budget and the label says not to. That last label is debatable.
 

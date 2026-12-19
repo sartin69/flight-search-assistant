@@ -17,9 +17,10 @@
     "cabin": 1.0,
     "checked_bags": 1.0,
     "flex_days": 1.0,
-    "alt_dates": 1.0
+    "alt_dates": 1.0,
+    "via": 1.0
   },
-  "overall_field_accuracy": 0.9979166666666667,
+  "overall_field_accuracy": 0.9980769230769231,
   "recall_on_stated_fields": {
     "origin": 1.0,
     "destination": 1.0,
@@ -32,7 +33,8 @@
     "cabin": 1.0,
     "checked_bags": null,
     "flex_days": null,
-    "alt_dates": null
+    "alt_dates": null,
+    "via": null
   },
   "seconds": 0.1,
   "llm_errors_excluded": null,
