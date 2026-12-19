@@ -56,7 +56,8 @@ def parse_results_html(html: str) -> list[dict]:
     marker = html.find('class="ds:1"')
     if marker < 0:
         low = html[:20000].lower()
-        if "unusual traffic" in low or "/sorry/" in low or "too many requests" in low:
+        if any(sign in low for sign in ("unusual traffic", "/sorry/", "too many requests",
+                                        "verifying your request")):
             raise RateLimited("Google is limiting requests (unusual-traffic page)")
         raise ProviderError("results data not found (consent page or layout change?)")
     start = html.index(">", marker) + 1
@@ -152,7 +153,10 @@ class GoogleFlightsProvider:
         if rows and THOROUGH.get():
             # Google's quick page is a sample: two calls a minute apart can differ (one Dubai-Delhi
             # call missed the 691 AED Air India Express fare, the next had it). Look twice, merge.
-            rows = merge_rows(rows, parse_results_html(self._get(fetch_flights_html, query)))
+            try:
+                rows = merge_rows(rows, parse_results_html(self._get(fetch_flights_html, query)))
+            except ProviderError as exc:  # second look blocked: keep what the first one found
+                log.warning("second Google look failed, keeping the first: %s", exc)
         flights = [self._convert(r, i, cabin, day) for i, r in enumerate(rows)]
         if not flights:
             flights = self._rendered_fallback(origin, destination, day, cabin)

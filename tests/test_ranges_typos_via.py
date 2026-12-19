@@ -250,3 +250,10 @@ def test_rate_limit_reply_says_why(tmp_path):
     assert limited.handle("u", "dubai to delhi 12 jan").text == RATE_LIMITED
     down = Assistant(Extractor("none"), ChainProvider([Down()]), LocalCRM(tmp_path / "b.jsonl"), today=lambda: TODAY)
     assert "couldn't reach live flight data" in down.handle("u", "dubai to delhi 12 jan").text
+
+
+def test_google_verifying_page_is_a_rate_limit():
+    from app.flights.google import parse_results_html
+    from app.flights.provider import RateLimited
+    with pytest.raises(RateLimited):
+        parse_results_html("<html><title>Verifying your request...</title></html>")
