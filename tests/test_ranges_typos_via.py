@@ -216,3 +216,37 @@ def test_remove_one_filter(assistant, command, gone, kept):
     assistant.handle("u", "delhi to jodhpur on 5th january afternoon direct")
     q = assistant.handle("u", command).query
     assert getattr(q, gone) is None and getattr(q, kept) is not None
+
+
+# ---- rate limits get their own message ---------------------------------------
+
+def test_google_unusual_traffic_page_is_a_rate_limit():
+    from app.flights.google import parse_results_html
+    from app.flights.provider import RateLimited
+    page = "<html><body>Our systems have detected unusual traffic from your computer network.</body></html>"
+    with pytest.raises(RateLimited):
+        parse_results_html(page)
+
+
+def test_rate_limit_reply_says_why(tmp_path):
+    from app.crm.base import LocalCRM
+    from app.dialog import RATE_LIMITED, Assistant
+    from app.flights.provider import ChainProvider, ProviderError, RateLimited
+
+    class Limited:
+        name = "google_flights"
+
+        def fetch(self, *args, **kwargs):
+            raise RateLimited("unusual traffic")
+
+    class Down:
+        name = "google_flights"
+
+        def fetch(self, *args, **kwargs):
+            raise ProviderError("timeout")
+
+    limited = Assistant(Extractor("none"), ChainProvider([Limited()]), LocalCRM(tmp_path / "a.jsonl"),
+                        today=lambda: TODAY)
+    assert limited.handle("u", "dubai to delhi 12 jan").text == RATE_LIMITED
+    down = Assistant(Extractor("none"), ChainProvider([Down()]), LocalCRM(tmp_path / "b.jsonl"), today=lambda: TODAY)
+    assert "couldn't reach live flight data" in down.handle("u", "dubai to delhi 12 jan").text

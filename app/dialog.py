@@ -18,7 +18,7 @@ from app.flights.currency import supported
 from app.flights.details import format_details
 from app.flights.links import google_flights_url, skyscanner_url
 from app.flights.split import find_split_trips
-from app.flights.provider import FlightProvider, ProviderError
+from app.flights.provider import FlightProvider, ProviderError, RateLimited
 from app.flights.search import search, time_bucket
 from app.models import Cabin, FlightQuery, FlightResult, TimeOfDay
 
@@ -29,6 +29,8 @@ QUESTIONS = {
 }
 LIVE_DOWN = ("I couldn't reach live flight data just now, so I can't show you real options. "
              "Please try again in a minute. I never show made-up flights.")
+RATE_LIMITED = ("Google is limiting my searches right now because there were too many in a short time. "
+                "Please wait about a minute and send your message again. I never show made-up flights.")
 BUCKETS = [TimeOfDay.morning, TimeOfDay.afternoon, TimeOfDay.evening, TimeOfDay.night]
 GREETING = ("Hi! Tell me the flight you're looking for, e.g. *Dubai to Mumbai next Friday, "
             "under 900 AED, morning, direct only*. I'll find matching options and links to book them.")
@@ -325,9 +327,10 @@ class Assistant:
     def _search(self, s: Session) -> Reply:
         try:
             results, total = search(self.provider, s.query, limit=3, sort=s.sort, today=self.today())
-        except ProviderError:
+        except ProviderError as exc:
             s.last_results = []
-            return Reply(LIVE_DOWN, query=s.query, extractor=self.extractor.last_used)
+            return Reply(RATE_LIMITED if isinstance(exc, RateLimited) else LIVE_DOWN, query=s.query,
+                         extractor=self.extractor.last_used)
         provider = getattr(self.provider, "last_used", None) or getattr(self.provider, "name", None)
         s.last_results = results
         days = s.query.dates(self.today()) or [s.query.depart_date]

@@ -17,6 +17,10 @@ class ProviderError(RuntimeError):
     pass
 
 
+class RateLimited(ProviderError):
+    """The source refused because of too many requests in a short time (Google's "unusual traffic" page)."""
+
+
 class FlightProvider(Protocol):
     name: str
 
@@ -39,13 +43,14 @@ class ChainProvider:
         self.last_used: str | None = None
 
     def fetch(self, origin, destination, day, cabin, max_stops=None, checked_bags=0) -> list[Flight]:
-        errors = []
+        errors, failures = [], []
         for provider in self.providers:
             try:
                 flights = provider.fetch(origin, destination, day, cabin, max_stops, checked_bags)
             except Exception as exc:  # noqa: BLE001 - any provider failure falls through
                 log.warning("provider %s failed: %s", provider.name, exc)
                 errors.append(f"{provider.name}: {exc}")
+                failures.append(exc)
                 continue
             if flights:
                 self.last_used = provider.name
@@ -53,7 +58,8 @@ class ChainProvider:
         self.last_used = None
         if len(errors) == len(self.providers):
             # Every live source failed: that is not the same as "no flights".
-            raise ProviderError("; ".join(errors))
+            kind = RateLimited if any(isinstance(e, RateLimited) for e in failures) else ProviderError
+            raise kind("; ".join(errors))
         return []
 
     def booking_info(self, flight, currency: str):

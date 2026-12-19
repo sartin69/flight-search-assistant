@@ -20,7 +20,7 @@ from datetime import date, datetime
 import httpx
 
 from app.airports import AIRLINES
-from app.flights.provider import THOROUGH, ProviderError
+from app.flights.provider import THOROUGH, ProviderError, RateLimited
 from app.models import Cabin, Flight, Leg
 
 log = logging.getLogger(__name__)
@@ -55,6 +55,9 @@ def parse_results_html(html: str) -> list[dict]:
     """
     marker = html.find('class="ds:1"')
     if marker < 0:
+        low = html[:20000].lower()
+        if "unusual traffic" in low or "/sorry/" in low or "too many requests" in low:
+            raise RateLimited("Google is limiting requests (unusual-traffic page)")
         raise ProviderError("results data not found (consent page or layout change?)")
     start = html.index(">", marker) + 1
     script = html[start:html.index("</script>", start)]
@@ -223,6 +226,8 @@ class SerpApiProvider:
             "travel_class": self._CLASS[cabin], "api_key": self.api_key,
         }
         resp = httpx.get(self.URL, params=params, timeout=30)
+        if resp.status_code == 429:
+            raise RateLimited("SerpApi: too many requests or monthly searches used up")
         resp.raise_for_status()
         data = resp.json()
         flights = []
