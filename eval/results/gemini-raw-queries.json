@@ -4,37 +4,39 @@
   "model": "gemini-3.5-flash-lite",
   "reference_date": "2026-12-06",
   "n": 40,
-  "exact_match": 0.925,
+  "exact_match": 0.875,
   "field_accuracy": {
     "origin": 1.0,
     "destination": 1.0,
-    "depart_date": 0.975,
+    "depart_date": 0.95,
     "max_price": 1.0,
     "currency": 1.0,
-    "time_of_day": 0.975,
+    "time_of_day": 0.95,
     "max_stops": 1.0,
     "airline": 1.0,
     "cabin": 0.975,
     "checked_bags": 1.0,
     "flex_days": 1.0,
-    "alt_dates": 0.975
+    "alt_dates": 0.975,
+    "via": 1.0
   },
-  "overall_field_accuracy": 0.9916666666666667,
+  "overall_field_accuracy": 0.9884615384615385,
   "recall_on_stated_fields": {
     "origin": 1.0,
     "destination": 1.0,
-    "depart_date": 0.9743589743589743,
+    "depart_date": 0.9487179487179487,
     "max_price": 1.0,
     "currency": 1.0,
-    "time_of_day": 0.9375,
+    "time_of_day": 0.875,
     "max_stops": 1.0,
     "airline": 1.0,
     "cabin": 0.8333333333333334,
     "checked_bags": null,
     "flex_days": null,
-    "alt_dates": null
+    "alt_dates": null,
+    "via": null
   },
-  "seconds": null,
+  "seconds": 0.0,
   "llm_errors_excluded": 0,
   "failures": [
     {
@@ -62,6 +64,28 @@
         "cabin": {
           "expected": "premium_economy",
           "got": null
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 14,
+      "message": "Need to reach Karachi from Dubai by tonight",
+      "wrong": {
+        "time_of_day": {
+          "expected": "night",
+          "got": null
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 31,
+      "message": "Abu Dhabi to London on Sunday, business, 1 stop is fine",
+      "wrong": {
+        "depart_date": {
+          "expected": "2026-12-13",
+          "got": "2026-12-06"
         }
       },
       "used": "llm"

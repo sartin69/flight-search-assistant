@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 
 from app.env import load_dotenv
-from app.extraction import Extractor, apply_overrides, rules
+from app.extraction import Extractor, combine
 from app.models import FlightQuery
 
 load_dotenv()
@@ -67,7 +67,7 @@ def score(provider: str, query_set: str = "queries", delay: float = 0.0, overrid
             used = "rules"
         if query is not None and used == "llm" and overrides:
             # What the bot actually uses: the LLM answer with rule overrides on unambiguous wording.
-            query = apply_overrides(query, rules.extract(case["message"], TODAY))
+            query = combine(query, case["message"], TODAY)   # exactly what the bot does
         if query is None:  # LLM never answered: report separately, don't score rules output as LLM
             rows.append({"id": case["id"], "message": case["message"], "wrong": {}, "used": "error"})
             continue

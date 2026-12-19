@@ -4,7 +4,7 @@
   "model": "gemini-3.5-flash-lite",
   "reference_date": "2026-12-06",
   "n": 12,
-  "exact_match": 0.8333333333333334,
+  "exact_match": 0.75,
   "field_accuracy": {
     "origin": 1.0,
     "destination": 1.0,
@@ -13,13 +13,14 @@
     "currency": 1.0,
     "time_of_day": 1.0,
     "max_stops": 1.0,
-    "airline": 1.0,
+    "airline": 0.9166666666666666,
     "cabin": 0.9166666666666666,
     "checked_bags": 1.0,
     "flex_days": 1.0,
-    "alt_dates": 1.0
+    "alt_dates": 0.9166666666666666,
+    "via": 1.0
   },
-  "overall_field_accuracy": 0.9861111111111112,
+  "overall_field_accuracy": 0.9743589743589743,
   "recall_on_stated_fields": {
     "origin": 1.0,
     "destination": 1.0,
@@ -32,9 +33,10 @@
     "cabin": 0.5,
     "checked_bags": null,
     "flex_days": null,
-    "alt_dates": null
+    "alt_dates": null,
+    "via": null
   },
-  "seconds": null,
+  "seconds": 0.0,
   "llm_errors_excluded": 0,
   "failures": [
     {
@@ -44,6 +46,23 @@
         "depart_date": {
           "expected": "2027-01-01",
           "got": "2026-12-31"
+        },
+        "alt_dates": {
+          "expected": null,
+          "got": [
+            "2027-01-01"
+          ]
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 106,
+      "message": "not emirates pls, dubai-london 20 dec",
+      "wrong": {
+        "airline": {
+          "expected": null,
+          "got": "EK"
         }
       },
       "used": "llm"

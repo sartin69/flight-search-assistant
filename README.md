@@ -64,10 +64,12 @@ Whole message exactly right (field accuracy in brackets):
 | Extractor | Main (40) | Held-out (12) | Fresh (12) | New features (15) |
 |---|---:|---:|---:|---:|
 | Rule parser (offline, free) | 98% (99.8%) | 58% (96.2%) | 92% (98.7%) | 100% (100%) |
-| Gemini 3.5 Flash-Lite alone | 92% (99.2%) | 83% (98.6%) | 83% (97.2%) | not run yet |
-| **Gemini + rule overrides (what the bot runs)** | **98% (99.8%)** | **92% (99.3%)** | **92% (98.6%)** | not run yet |
+| Gemini 3.5 Flash-Lite alone | 88% (98.8%) | 75% (97.4%) | 83% (97.4%) | 87% (98.5%) |
+| **Gemini + rule overrides (what the bot runs)** | **92% (99.4%)** | **83% (98.1%)** | **92% (98.7%)** | **87% (99.0%)**\* |
 
-Rule-parser rows were re-run on 19 Dec with 13 fields; the exact-match scores didn't change. The Gemini rows are from the earlier prompt (12 fields) and need a re-run with the current prompt, which knows about layovers and date ranges.
+Measured on 19 Dec with the current prompt (which now also asks for layover cities and date ranges) and 13 fields. With the earlier prompt (12 fields) Gemini scored 92% / 83% / 83% alone and 98% / 92% / 92% with overrides. The drop comes from three new misses: "by tonight" (no time read), "on Sunday" said on a Sunday (read as today, not next Sunday) and "not emirates" (read as Emirates). One run can't tell whether the longer prompt caused them or Gemini just answered differently this time.
+
+\*The two new-features misses ("5th febrari", "in febrari, on the 12th") were a bug in the evaluation script, not the bot: it applied the rule overrides to the message before fixing month typos, while the bot fixes typos first. Gemini alone got both dates right. The script now uses the bot's own code path; the score will be updated after a re-score.
 
 What this shows: the rule parser is precise on wording it knows but brittle on typos and slang. Gemini reads messy chat well but slips on conventions: it misses "premium eco", reads "3/2" as 2 March and "this weekend" as Friday. So the bot uses both. Gemini fills every field, and wherever the rules read the wording unambiguously (a written date, a date list or range, ± N days, a named cabin, a currency, a bag count) the rule value wins. The combination is as good as or better than either engine alone on every set. Three misses remain: "late evening" (read as night), "around new year" (31 Dec instead of 1 Jan) and "around 1200 AED", where Gemini sets a hard budget and the label says not to. That last label is debatable.
 

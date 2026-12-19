@@ -317,3 +317,20 @@ def test_filter_panel_before_any_search(assistant):
 def test_month_named_away_from_the_day():
     q = rules.extract(fix_month_typos("Dubai to Kochi in febrari, on the 12th"), TODAY).query
     assert q.depart_date == date(2027, 2, 12)
+
+
+def test_the_llm_answers_ordinary_messages():
+    """Regression: the LLM must be asked for every message, not only ones with a garbled month."""
+    ex = Extractor("none")
+    ex.llm = _FakeLLM(FlightQuery(origin="DXB", destination="BOM", depart_date=date(2026, 12, 11),
+                                  time_of_day="evening"))
+    query, _ = ex.extract("dxb 2 bom fri eve", TODAY)
+    assert ex.last_used == "llm" and query.time_of_day.value == "evening" and query.destination == "BOM"
+
+
+def test_eval_combines_like_the_bot():
+    from app.extraction import combine
+    gemini = FlightQuery(origin="BOM", destination="DXB", depart_date=date(2027, 2, 5))
+    assert combine(gemini, "Mumbai to Dubai on 5th febrari", TODAY).depart_date == date(2027, 2, 5)
+    gemini = FlightQuery(origin="DXB", destination="COK", depart_date=date(2027, 2, 12))
+    assert combine(gemini, "Dubai to Kochi in febrari, on the 12th", TODAY).depart_date == date(2027, 2, 12)

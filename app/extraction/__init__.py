@@ -88,6 +88,17 @@ _COMMON_WORDS = {"marry", "match", "maybe", "many", "mary", "jury", "junk", "jum
                  "aprons", "marks", "market", "main", "julie", "summer", "sober", "mumbai", "embers"}
 
 
+def combine(llm_query: FlightQuery, message: str, today: date) -> FlightQuery:
+    """What the bot does with an LLM answer: rule overrides on unambiguous wording, read from the
+    message after month typos are fixed, and no date override when a month word is too garbled
+    to read. The evaluation calls this too, so its scores match the bot."""
+    message = fix_month_typos(message)
+    rule_result = rules.extract(message, today)
+    if unclear_month_words(message):
+        rule_result.explicit -= set(FlightQuery.DATE_FIELDS)
+    return apply_overrides(llm_query, rule_result)
+
+
 class Extractor:
     def __init__(self, provider: Optional[str] = None):
         self.provider = (provider if provider is not None else os.getenv("LLM_PROVIDER", "none")).lower()
@@ -105,15 +116,13 @@ class Extractor:
                 ) -> tuple[FlightQuery, list[str]]:
         """Return (query, unassigned city codes)."""
         message = fix_month_typos(message)   # "9th janaury" must not become 9 Dec
-        rule_result = rules.extract(message, today)
-        if self.llm is not None and unclear_month_words(message):
-            # A typo the rules can't place ("fbrri"): let Gemini read the date.
-            rule_result.explicit -= set(FlightQuery.DATE_FIELDS)
+        if self.llm is not None:
             try:
                 query = self.llm.extract(message, today, awaiting)
                 self.last_used = "llm"
-                return apply_overrides(query, rule_result), []
+                return combine(query, message, today), []
             except Exception as exc:  # noqa: BLE001 - network, quota, parse errors
                 log.warning("LLM extraction failed, falling back to rules: %s", exc)
         self.last_used = "rules"
+        rule_result = rules.extract(message, today)
         return rule_result.query, rule_result.unassigned_cities

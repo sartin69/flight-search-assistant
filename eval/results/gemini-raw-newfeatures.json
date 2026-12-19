@@ -1,0 +1,70 @@
+{
+  "provider": "gemini-raw",
+  "set": "newfeatures",
+  "model": "gemini-3.5-flash-lite",
+  "reference_date": "2026-12-06",
+  "n": 15,
+  "exact_match": 0.8666666666666667,
+  "field_accuracy": {
+    "origin": 1.0,
+    "destination": 0.8666666666666667,
+    "depart_date": 1.0,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": 1.0,
+    "cabin": 1.0,
+    "checked_bags": 1.0,
+    "flex_days": 1.0,
+    "alt_dates": 1.0,
+    "via": 0.9333333333333333
+  },
+  "overall_field_accuracy": 0.9846153846153847,
+  "recall_on_stated_fields": {
+    "origin": 1.0,
+    "destination": 0.8666666666666667,
+    "depart_date": 1.0,
+    "max_price": 1.0,
+    "currency": 1.0,
+    "time_of_day": 1.0,
+    "max_stops": 1.0,
+    "airline": null,
+    "cabin": 1.0,
+    "checked_bags": 1.0,
+    "flex_days": null,
+    "alt_dates": 1.0,
+    "via": 0.8333333333333334
+  },
+  "seconds": 0.0,
+  "llm_errors_excluded": 0,
+  "failures": [
+    {
+      "id": 311,
+      "message": "Delhi to Jodhpur 11 jan with a Mumbai layover",
+      "wrong": {
+        "destination": {
+          "expected": "JDH",
+          "got": "JAI"
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 313,
+      "message": "Jaipur - Delhi - Dubai 3rd feb",
+      "wrong": {
+        "destination": {
+          "expected": "DXB",
+          "got": "DEL"
+        },
+        "via": {
+          "expected": "DEL",
+          "got": null
+        }
+      },
+      "used": "llm"
+    }
+  ],
+  "errors": []
+}
