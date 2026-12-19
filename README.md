@@ -8,24 +8,40 @@ Type the flight you want in plain English on WhatsApp, for example *"Dubai to Mu
 
 ```mermaid
 flowchart LR
-    U[Customer on WhatsApp] -->|message| T[Twilio sandbox]
-    T -->|webhook POST| API[FastAPI /webhook/twilio]
-    W[Web chat demo /] --> API2[FastAPI /chat]
-    API --> D[Dialog manager<br/>session state, follow-ups,<br/>refinements]
-    API2 --> D
-    D --> X{Extractor}
-    X -->|default, free| R[Rule parser<br/>regex + gazetteer]
-    X -->|optional| L[LLM: Groq / Gemini / Claude<br/>JSON output, validated]
-    L -. on error .-> R
-    D --> S[Search: filter + rank]
-    S --> P{Provider chain}
-    P --> G[Google Flights page<br/>fast-flights]
-    P --> SA[SerpApi<br/>optional key]
-    S --> K[Deep links<br/>Google Flights / Skyscanner]
-    D -->|pick a flight| C{CRM}
-    C --> HS[HubSpot contact + deal]
-    C --> LF[Local leads.jsonl]
+    subgraph Users
+        TG[Telegram app<br/>@Skyhunt_beta_bot]
+        B[Any web browser<br/>no login needed]
+    end
+    TG -->|message| TGS[Telegram servers]
+    TGS -->|webhook + secret header| N
+    B -->|public link| N[ngrok tunnel<br/>fixed free domain]
+    subgraph Laptop["Windows laptop (auto-starts at logon)"]
+        WD[Scheduled task FlightBot<br/>watchdog: restarts bot + ngrok<br/>within 30 s if either stops]
+        WD -.-> N
+        WD -.-> API
+        N --> API[FastAPI app<br/>uvicorn :8000]
+        API -->|/webhook/telegram| D
+        API -->|/ web chat, /chat| D[Dialog manager<br/>session state, follow-ups,<br/>refinements]
+        D --> X{Extractor}
+        X --> L[Gemini<br/>JSON output, validated]
+        X --> R[Rule parser<br/>regex + gazetteer, typo fixes]
+        L --> M[Merge: rule values win<br/>where wording is unambiguous]
+        R --> M
+        L -. on error .-> R
+        M --> S[Search: filter + rank<br/>price, stops, duration, layovers]
+        S --> P{Provider chain}
+        P --> G[Google Flights page<br/>fetched twice, merged]
+        P --> SA[SerpApi<br/>optional key]
+        S --> K[Deep links<br/>Google Flights / Skyscanner]
+        S -. no live results .-> NB[Links + nearby<br/>bigger airports]
+        D -->|pick 1-3| DT[Flight details<br/>legs, baggage, fare rules]
+        D -->|pick| C{CRM}
+        C --> HS[HubSpot contact + deal]
+        C --> LF[Local leads.jsonl]
+    end
 ```
+
+Telegram and the browser chat are the live channels. The code also has WhatsApp webhooks (Twilio sandbox at `/webhook/twilio`, Meta Cloud API at `/webhook/meta`), but they aren't in use: Meta requires business verification, and Twilio's sandbox is trial-only.
 
 1. **Extract.** The message becomes a `FlightQuery` with origin, destination, date (or several: "12 jan ± 2 days", "20-22 dec", "12, 14 or 16 jan"), budget and currency, time of day, stops, airline, cabin and checked bags. Places can be any of about 7,600 airports worldwide, named by city ("São Paulo"), airport ("Heathrow") or code ("JFK"). The default extractor is an offline rule parser that needs no key and no cost. An LLM extractor can be switched on, and the rule parser takes over whenever the LLM call fails.
 2. **Ask.** If origin, destination or date is missing, the bot asks one follow-up question at a time.
