@@ -40,6 +40,8 @@ The bot remembers each person's search, so a follow-up only changes what it ment
 | "via Delhi" | Adds a layover city. "any route" removes it; "direct only" replaces it. |
 | "any time", "stops are fine", "any airline", "no budget" | Removes that filter |
 | "Doha to Delhi tomorrow" (a full route, new or the same one again) | Starts a fresh search: filters from the earlier search don't carry over |
+| "show filters" or the **⚙️ Filters** button | Lists the filters in use with tap buttons: ➖ removes one, ➕ adds one (morning/afternoon/evening/night, direct only, business class, checked bag), 🧹 clears all. Each tap searches again. Telegram and the browser chat show the buttons. |
+| "remove the afternoon filter" | Removes just that filter |
 | "clear filters", "drop all filters", "reset filters", "no filters" | Removes every filter (time, stops, layover city, airline, budget, cabin, bags) and searches the same route and date again |
 | "1", "option 2", "second one", "book 3" | Picks a flight, saves a lead, sends the booking link |
 | "separate tickets", "self transfer" | Also looks for two separate tickets through a hub (one date only) |

@@ -9,6 +9,9 @@
   .m{max-width:85%;padding:8px 10px;border-radius:8px;margin:6px 0;white-space:pre-wrap;word-wrap:break-word}
   .u{background:#d9fdd3;margin-left:auto}.b{background:#fff}
   .meta{font-size:11px;color:#667781;margin-top:4px}
+  .btns{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+  .btns button{background:#fff;color:#075e54;border:1px solid #075e54;padding:6px 12px;cursor:pointer;font:inherit;font-size:14px}
+  .btns button:hover{background:#e7f3f1}
   form{display:flex;gap:8px;padding:10px;background:#f0f2f5}
   input{flex:1;padding:10px;border:0;border-radius:20px}button{border:0;border-radius:20px;padding:0 16px;background:#075e54;color:#fff}
 </style></head>
@@ -25,8 +28,14 @@ function fmt(s){return s.split(/(https?:\/\/\S+)/g).map((part,i)=> i%2
   : esc(part).replace(/\*(.+?)\*/g,'<b>$1</b>').replace(/_(.+?)_/g,'<i>$1</i>')).join('')}
 function add(text,cls,meta){const d=document.createElement('div');d.className='m '+cls;d.innerHTML=fmt(text)+
   (meta?'<div class="meta">'+esc(meta)+'</div>':'');log.appendChild(d);log.scrollTop=log.scrollHeight}
-f.onsubmit=async e=>{e.preventDefault();const msg=t.value.trim();if(!msg)return;t.value='';add(msg,'u');
+// Filter buttons (⚙️ Filters, ➕ Morning, ➖ Direct only...): a tap sends the button's message.
+function buttons(rows){if(!rows||!rows.length)return;const box=document.createElement('div');box.className='btns';
+  rows.flat().forEach(([label,msg])=>{const b=document.createElement('button');b.type='button';b.textContent=label;
+    b.onclick=()=>send(msg,label);box.appendChild(b)});log.appendChild(box);log.scrollTop=log.scrollHeight}
+async function send(msg,shown){add(shown||msg,'u');
   const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,message:msg})});
-  const j=await r.json();add(j.reply,'b',[j.extractor&&('parser: '+j.extractor),j.provider&&('data: '+j.provider),j.lead&&('lead saved: '+j.lead.crm)].filter(Boolean).join(' · '))};
+  const j=await r.json();add(j.reply,'b',[j.extractor&&('parser: '+j.extractor),j.provider&&('data: '+j.provider),j.lead&&('lead saved: '+j.lead.crm)].filter(Boolean).join(' · '));
+  buttons(j.buttons)}
+f.onsubmit=e=>{e.preventDefault();const msg=t.value.trim();if(!msg)return;t.value='';send(msg)};
 add('Hi! Tell me the flight you\'re looking for.','b');
 </script></body></html>

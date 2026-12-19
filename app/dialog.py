@@ -29,6 +29,8 @@ QUESTIONS = {
 }
 LIVE_DOWN = ("I couldn't reach live flight data just now, so I can't show you real options. "
              "Please try again in a minute. I never show made-up flights.")
+FILTERS_BUTTON = [[("⚙️ Filters", "show filters")]]
+_SHOW_FILTERS = r"^(show|see|view|edit|change|my|open)?\s*(me\s+)?(my\s+|the\s+)?filters?\s*(please|pls)?[?.!]*$"
 RATE_LIMITED = ("Google is limiting my searches right now because there were too many in a short time. "
                 "Please wait about a minute and send your message again. I never show made-up flights.")
 BUCKETS = [TimeOfDay.morning, TimeOfDay.afternoon, TimeOfDay.evening, TimeOfDay.night]
@@ -57,6 +59,8 @@ class Reply:
     lead: Optional[dict] = None
     extractor: Optional[str] = None
     provider: Optional[str] = None
+    # Tap-to-send buttons, rows of (label, message the tap sends). Telegram and the web chat show them.
+    buttons: list = field(default_factory=list)
 
 
 def _hm(minutes: int) -> str:
@@ -177,6 +181,8 @@ class Assistant:
                     s.sort = "best"
                 if not s.query.missing():
                     return self._search(s)
+        if _is(text, _SHOW_FILTERS):
+            return self._filter_panel(s)
         if _is(text, _CLEAR_FILTERS):
             s.query = FlightQuery(origin=s.query.origin, destination=s.query.destination,
                                   depart_date=s.query.depart_date, flex_days=s.query.flex_days,
@@ -338,11 +344,12 @@ class Assistant:
         if not results:
             text = self._no_results(s)
             return Reply(text + ("\n\n" + split_text if split_text else ""), query=s.query,
-                         extractor=self.extractor.last_used, provider=provider)
+                         extractor=self.extractor.last_used, provider=provider, buttons=FILTERS_BUTTON)
         text = self._format(s.query, results, total, provider, days)
         if split_text:
             text += "\n\n" + split_text
-        return Reply(text, results=results, query=s.query, extractor=self.extractor.last_used, provider=provider)
+        return Reply(text, results=results, query=s.query, extractor=self.extractor.last_used, provider=provider,
+                     buttons=FILTERS_BUTTON)
 
     def _split_section(self, s: Session, days: list[date], no_results: bool) -> str:
         """Separate-ticket options: when asked for, or when nothing fits the budget."""
@@ -424,6 +431,48 @@ class Assistant:
                          f"{', '.join(place_label(c) for c in near)}. Reply e.g. *from {first} instead*.")
         return "\n".join(lines)
 
+    def _filter_panel(self, s: Session) -> Reply:
+        """Filters in use with ➖ buttons, and the ones you can add with ➕ buttons."""
+        q = s.query
+        if q.missing():
+            return Reply("Search for a flight first (e.g. *Delhi to Jodhpur 11 January*), then I can show "
+                         "and change its filters.", query=q)
+        days = q.dates(self.today()) or [q.depart_date]
+        when = f"{days[0]:%a %d %b}" + (f"–{days[-1]:%d %b}" if len(days) > 1 else "")
+        active = self._active_filters(q)
+        text = (f"*Filters for {place_label(q.origin)} → {place_label(q.destination)}, {when}*\n"
+                + ("In use: " + ", ".join(active) + "." if active else "No filters in use.")
+                + "\nTap ➖ to remove a filter or ➕ to add one. I'll search again straight away.")
+        minus, plus = [], []
+        if q.time_of_day:
+            minus.append((f"➖ {q.time_of_day.value.capitalize()}", "remove the time filter"))
+        if q.max_stops is not None:
+            minus.append(("➖ Direct only" if q.max_stops == 0 else f"➖ Max {q.max_stops} stops",
+                          "remove the direct filter"))
+        if q.via:
+            minus.append((f"➖ Via {city_name(q.via)}", "remove the layover filter"))
+        if q.airline:
+            minus.append((f"➖ {AIRLINES.get(q.airline, {}).get('name', q.airline)} only", "remove the airline filter"))
+        if q.max_price is not None:
+            minus.append((f"➖ Under {q.max_price:,.0f} {q.currency or 'AED'}", "remove the budget filter"))
+        if q.cabin and q.cabin != Cabin.economy:
+            minus.append((f"➖ {q.cabin.value.replace('_', ' ').capitalize()}", "remove the cabin filter"))
+        if q.checked_bags:
+            minus.append((f"➖ {q.checked_bags} checked bag{'s' if q.checked_bags > 1 else ''}", "remove the bags filter"))
+        for bucket in BUCKETS:
+            if bucket != q.time_of_day:
+                plus.append((f"➕ {bucket.value.capitalize()}", f"{bucket.value} instead"))
+        if q.max_stops is None:
+            plus.append(("➕ Direct only", "direct only"))
+        if not q.cabin or q.cabin == Cabin.economy:
+            plus.append(("➕ Business class", "business class"))
+        if not q.checked_bags:
+            plus.append(("➕ Checked bag", "with a checked bag"))
+        rows = [minus[i:i + 2] for i in range(0, len(minus), 2)] + [plus[i:i + 2] for i in range(0, len(plus), 2)]
+        if active:
+            rows.append([("🧹 Clear all filters", "clear filters")])
+        return Reply(text, query=q, results=s.last_results, buttons=rows)
+
     @staticmethod
     def _active_filters(q: FlightQuery) -> list[str]:
         hours = {TimeOfDay.morning: "05:00–12:00", TimeOfDay.afternoon: "12:00–17:00",
@@ -489,7 +538,7 @@ class Assistant:
         lines += ["", f"Compare & book{f' ({first:%d %b})' if multi else ''}: {results[0].booking_url}",
                   f"Skyscanner: {skyscanner_url(q.origin, q.destination, first)}"]
         if (active := Assistant._active_filters(q)):
-            lines += ["", "🔎 Filters applied: " + ", ".join(active) + ". Reply *clear filters* to remove them."]
+            lines += ["", "🔎 Filters applied: " + ", ".join(active) + ". Tap *⚙️ Filters* (or reply *show filters*) to change them."]
         pick = "*1*" if len(results) == 1 else f"*1-{len(results)}*"
         lines.append(f"Reply {pick} to pick, or refine: *cheaper*, *evening instead*, *direct only*, *day after*, *separate tickets*.")
         return "\n".join(lines)

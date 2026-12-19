@@ -13,7 +13,7 @@ from app.env import load_dotenv  # noqa: E402
 
 load_dotenv()
 base = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "https://" + os.environ["NGROK_DOMAIN"]
-data = {"url": f"{base}/webhook/telegram", "allowed_updates": '["message"]', "drop_pending_updates": "true"}
+data = {"url": f"{base}/webhook/telegram", "allowed_updates": '["message", "callback_query"]', "drop_pending_updates": "true"}
 if os.getenv("TELEGRAM_WEBHOOK_SECRET"):
     data["secret_token"] = os.environ["TELEGRAM_WEBHOOK_SECRET"]
 r = httpx.post(f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/setWebhook", data=data, timeout=20)

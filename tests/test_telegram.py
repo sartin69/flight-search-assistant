@@ -41,3 +41,48 @@ def test_send_request(monkeypatch):
         return httpx.Response(200, json={"ok": True})
     telegram.send_text("5", "*hi*", client=httpx.Client(transport=httpx.MockTransport(handler)))
     assert seen["url"].endswith("/bottok/sendMessage") and seen["json"]["text"] == "<b>hi</b>"
+
+
+def test_reads_button_taps():
+    u = {"update_id": 10, "callback_query": {"id": "c1", "data": "direct only", "message": {"chat": {"id": 42}}}}
+    assert telegram.incoming_tap(u) == ("cb:c1", "42", "direct only", "c1")
+    assert telegram.incoming_tap({"update_id": 11, "message": {"chat": {"id": 1}, "text": "x"}}) is None
+
+
+def test_send_with_buttons(monkeypatch):
+    import httpx
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "tok")
+    seen = {}
+
+    def handler(request):
+        seen["json"] = json.loads(request.content)
+        return httpx.Response(200, json={"ok": True})
+    telegram.send_text("5", "hi", client=httpx.Client(transport=httpx.MockTransport(handler)),
+                       buttons=[[("➖ Afternoon", "remove the time filter")], [("➕ Morning", "morning instead")]])
+    kb = seen["json"]["reply_markup"]["inline_keyboard"]
+    assert kb[0][0] == {"text": "➖ Afternoon", "callback_data": "remove the time filter"} and len(kb) == 2
+
+
+def test_webhook_routes_taps(monkeypatch):
+    import app.main as main
+    from fastapi.testclient import TestClient
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t")
+    monkeypatch.delenv("TELEGRAM_WEBHOOK_SECRET", raising=False)
+    calls, answered = [], []
+    monkeypatch.setattr(main.tg, "respond", lambda chat, text: calls.append((chat, text)))
+    monkeypatch.setattr(main.telegram, "answer_tap", lambda cid: answered.append(cid))
+    body = json.dumps({"update_id": 100, "callback_query": {"id": "q9", "data": "show filters",
+                                                            "message": {"chat": {"id": 5}}}})
+    assert TestClient(main.app).post("/webhook/telegram", content=body,
+                                     headers={"Content-Type": "application/json"}).status_code == 200
+    assert calls == [("5", "show filters")] and answered == ["q9"]
+
+
+def test_responder_puts_buttons_on_the_last_part():
+    from app.dialog import Reply
+    from app.meta_whatsapp import MetaResponder
+    plain, with_buttons = [], []
+    r = MetaResponder(lambda u, t: Reply("a" * 5000, buttons=[[("⚙️ Filters", "show filters")]]),
+                      send=lambda u, b: plain.append(b), send_buttons=lambda u, b, k: with_buttons.append(k))
+    r.respond("u", "x")
+    assert len(plain) == 1 and with_buttons == [[[("⚙️ Filters", "show filters")]]]

@@ -257,3 +257,58 @@ def test_google_verifying_page_is_a_rate_limit():
     from app.flights.provider import RateLimited
     with pytest.raises(RateLimited):
         parse_results_html("<html><title>Verifying your request...</title></html>")
+
+
+# ---- tap-to-edit filter panel -----------------------------------------------------
+
+def _labels(reply):
+    return [label for row in reply.buttons for label, _ in row]
+
+
+def test_results_carry_a_filters_button(assistant):
+    reply = assistant.handle("u", "delhi to jodhpur on 5th january")
+    assert reply.buttons == [[("⚙️ Filters", "show filters")]]
+
+
+def test_filter_panel_shows_minus_and_plus(assistant):
+    assistant.handle("u", "delhi to jodhpur on 5th january afternoon direct")
+    panel = assistant.handle("u", "show filters")
+    labels = _labels(panel)
+    assert "In use: afternoon departures" in panel.text
+    assert "➖ Afternoon" in labels and "➖ Direct only" in labels and "🧹 Clear all filters" in labels
+    assert "➕ Morning" in labels and "➕ Afternoon" not in labels and "➕ Direct only" not in labels
+
+
+def test_every_panel_button_works(assistant):
+    assistant.handle("u", "delhi to jodhpur on 5th january afternoon direct business class with a checked bag "
+                          "under 5000 aed on indigo")
+    panel = assistant.handle("u", "filters")
+    for label, command in [b for row in panel.buttons for b in row]:
+        assistant.handle("u", "delhi to jodhpur on 5th january afternoon direct business class with a checked bag "
+                              "under 5000 aed on indigo")
+        q = assistant.handle("u", command).query
+        if label == "➖ Afternoon":
+            assert q.time_of_day is None
+        elif label == "➖ Direct only":
+            assert q.max_stops is None
+        elif label.startswith("➖ Under"):
+            assert q.max_price is None
+        elif label.startswith("➖ IndiGo"):
+            assert q.airline is None
+        elif label == "➖ Business":
+            assert q.cabin is None
+        elif label.startswith("➖ 1 checked"):
+            assert not q.checked_bags
+        elif label == "➕ Morning":
+            assert q.time_of_day.value == "morning"
+        elif label.startswith("🧹"):
+            assert q.time_of_day is None and q.max_stops is None and q.airline is None
+    fresh = assistant.handle("u", "delhi to jodhpur on 6th january")
+    assert fresh.query.max_stops is None
+    for command in ("direct only", "with a checked bag", "business class"):
+        q = assistant.handle("u", command).query
+    assert q.max_stops == 0 and q.checked_bags == 1 and q.cabin.value == "business"
+
+
+def test_filter_panel_before_any_search(assistant):
+    assert "Search for a flight first" in assistant.handle("u", "show filters").text

@@ -19,7 +19,7 @@ import threading
 import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
-from typing import Callable
+from typing import Callable, Optional
 
 import httpx
 
@@ -82,9 +82,13 @@ def send_text(to: str, body: str, client: httpx.Client | None = None) -> None:
 class MetaResponder:
     """Answers each message once, in order per customer, off the request thread."""
 
-    def __init__(self, handle: Callable[[str, str], str], send: Callable[[str, str], None] = send_text,
-                 searching_after_s: float = SEARCHING_AFTER_S):
+    def __init__(self, handle: Callable[[str, str], object], send: Callable[[str, str], None] = send_text,
+                 searching_after_s: float = SEARCHING_AFTER_S,
+                 send_buttons: Optional[Callable[[str, str, list], None]] = None):
+        """`handle` returns the reply text, or an object with .text and .buttons; buttons go on the
+        last part through `send_buttons` when the channel has them (Telegram)."""
         self.handle, self.send, self.searching_after_s = handle, send, searching_after_s
+        self.send_buttons = send_buttons
         self._seen: OrderedDict[str, None] = OrderedDict()   # Meta may deliver a message twice
         self._seen_lock = threading.Lock()
         self._user_locks: dict[str, threading.Lock] = {}
@@ -111,7 +115,14 @@ class MetaResponder:
             except Exception:  # noqa: BLE001
                 log.exception("assistant failed")
                 reply = "Sorry, something went wrong on my side. Please try again."
-            for i, part in enumerate(split_message(reply, MAX_LEN)):
+            buttons = None
+            if not isinstance(reply, str):
+                reply, buttons = reply.text, getattr(reply, "buttons", None)
+            parts = split_message(reply, MAX_LEN)
+            for i, part in enumerate(parts):
                 if i:
                     time.sleep(1)   # keep split parts in order
-                self.send(sender, part)
+                if buttons and self.send_buttons and i == len(parts) - 1:
+                    self.send_buttons(sender, part, buttons)
+                else:
+                    self.send(sender, part)

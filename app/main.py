@@ -36,8 +36,9 @@ extractor = Extractor()
 provider = build_provider()
 assistant = Assistant(extractor, provider, get_crm())
 meta = meta_whatsapp.MetaResponder(lambda user, text: assistant.handle(user, text).text)
-tg = meta_whatsapp.MetaResponder(lambda user, text: assistant.handle(f"tg:{user}", text).text,
-                                 send=lambda chat, body: telegram.send_text(chat, body))
+tg = meta_whatsapp.MetaResponder(lambda user, text: assistant.handle(f"tg:{user}", text),
+                                 send=lambda chat, body: telegram.send_text(chat, body),
+                                 send_buttons=lambda chat, body, buttons: telegram.send_text(chat, body, buttons=buttons))
 
 
 class ChatIn(BaseModel):
@@ -52,6 +53,7 @@ class ChatOut(BaseModel):
     lead: dict | None = None
     extractor: str | None = None
     provider: str | None = None
+    buttons: list[list[tuple[str, str]]] = []
 
 
 class ExtractIn(BaseModel):
@@ -69,7 +71,7 @@ def health():
 def chat(body: ChatIn):
     r = assistant.handle(body.user_id, body.message)
     return ChatOut(reply=r.text, query=r.query, results=r.results, lead=r.lead,
-                   extractor=r.extractor, provider=r.provider)
+                   extractor=r.extractor, provider=r.provider, buttons=r.buttons)
 
 
 @app.post("/extract")
@@ -143,6 +145,10 @@ async def telegram_webhook(request: Request, background: BackgroundTasks):
     msg = telegram.incoming_text(update)
     if msg and tg.first_time(msg[0]):
         background.add_task(tg.respond, msg[1], msg[2])
+    tap = telegram.incoming_tap(update)   # a ➕/➖ filter button or ⚙️ Filters
+    if tap and tg.first_time(tap[0]):
+        background.add_task(telegram.answer_tap, tap[3])
+        background.add_task(tg.respond, tap[1], tap[2])
     return {"ok": True}   # Telegram only needs a quick 200
 
 

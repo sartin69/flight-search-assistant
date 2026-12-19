@@ -40,16 +40,46 @@ def incoming_text(update: dict) -> tuple[str, str, str] | None:
     return str(update.get("update_id", "")), str(chat), text
 
 
+def incoming_tap(update: dict) -> tuple[str, str, str, str] | None:
+    """(callback id, chat id, message the button sends) when someone taps one of our buttons."""
+    cb = update.get("callback_query") or {}
+    data, chat = cb.get("data"), ((cb.get("message") or {}).get("chat") or {}).get("id")
+    if not data or chat is None or not cb.get("id"):
+        return None
+    return f"cb:{cb['id']}", str(chat), data, cb["id"]
+
+
+def keyboard(buttons: list) -> dict:
+    """Rows of (label, message) -> Telegram inline keyboard. callback_data is capped at 64 bytes."""
+    return {"inline_keyboard": [[{"text": label, "callback_data": data[:64]} for label, data in row]
+                                for row in buttons if row]}
+
+
+def answer_tap(callback_id: str, client: httpx.Client | None = None) -> None:
+    """Stop the button's loading spinner."""
+    url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/answerCallbackQuery"
+    http = client or httpx.Client(timeout=10)
+    try:
+        http.post(url, json={"callback_query_id": callback_id})
+    except httpx.HTTPError as exc:
+        log.warning("Telegram answerCallbackQuery failed: %s", exc)
+    finally:
+        if client is None:
+            http.close()
+
+
 def to_html(text: str) -> str:
     """The assistant writes WhatsApp-style *bold*; Telegram wants HTML."""
     escaped = html.escape(text, quote=False)
     return re.sub(r"(?<![\w*])\*([^*\n]+)\*(?![\w*])", r"<b>\1</b>", escaped)
 
 
-def send_text(chat_id: str, body: str, client: httpx.Client | None = None) -> None:
+def send_text(chat_id: str, body: str, client: httpx.Client | None = None, buttons: list | None = None) -> None:
     url = f"https://api.telegram.org/bot{os.environ['TELEGRAM_BOT_TOKEN']}/sendMessage"
     payload = {"chat_id": chat_id, "text": to_html(body), "parse_mode": "HTML",
                "link_preview_options": {"is_disabled": True}}
+    if buttons:
+        payload["reply_markup"] = keyboard(buttons)
     http = client or httpx.Client(timeout=15)
     try:
         r = http.post(url, json=payload)
