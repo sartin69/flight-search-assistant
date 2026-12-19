@@ -25,6 +25,9 @@ from app import meta_whatsapp, telegram
 from app.whatsapp import twiml, valid_signature
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+# httpx logs every request URL at INFO, and Telegram's URLs contain the bot token.
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 log = logging.getLogger(__name__)
 
 app = FastAPI(title="Flight Search Assistant",
