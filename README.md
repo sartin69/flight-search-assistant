@@ -114,6 +114,10 @@ Free-tier limits change often, so check the provider's console. The LLM only tur
 
 The webhook answers Meta at once and replies through the Graph API in the background, so a slow live search first sends "Searching live flights…". Messages from Meta's test number are free.
 
+### Keep it running (Windows)
+
+`scripts/start-bot.ps1` starts the bot plus an ngrok tunnel on your free, fixed ngrok domain (`NGROK_DOMAIN` in `.env`) and restarts either if it stops; logs go to `data/logs/`. `scripts/install-autostart.ps1` registers it as a scheduled task that runs at every logon. The laptop still has to be on and awake.
+
 ### WhatsApp (Twilio sandbox)
 
 1. Create a free Twilio account, then go to **Messaging → Try it out → Send a WhatsApp message** and join the sandbox from your phone (`join <code>`).
