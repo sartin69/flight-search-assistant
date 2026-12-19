@@ -175,3 +175,34 @@ def test_connects_in_matches_the_whole_city():
     f = Flight(flight_id="x", airline="EK", airline_name="Emirates", flight_number="EK1", origin="DXB",
                destination="JFK", depart=legs[0].depart, arrive=legs[1].arrive, stops=1, price_aed=1000, legs=legs)
     assert connects_in(f, "LGW") and connects_in(f, "LHR") and not connects_in(f, "DOH")
+
+
+# ---- filters: shown, dropped, not carried into a new search ----------------
+
+def test_filters_are_listed_under_the_results(assistant):
+    reply = assistant.handle("u", "delhi to jodhpur on 5th january afternoon under 900 aed")
+    assert "Filters applied: afternoon departures (12:00–17:00), under 900 AED" in reply.text
+    assert "Filters applied" not in assistant.handle("u", "delhi to jodhpur on 5th january").text
+
+
+def test_restating_the_route_starts_without_old_filters(assistant):
+    assistant.handle("u", "delhi to jodhpur on 5th january afternoon direct")
+    q = assistant.handle("u", "delhi to jodhpur flights on 11th january").query
+    assert q.time_of_day is None and q.max_stops is None and q.depart_date == date(2027, 1, 11)
+
+
+def test_a_new_date_alone_keeps_the_filters(assistant):
+    assistant.handle("u", "delhi to jodhpur on 5th january afternoon")
+    reply = assistant.handle("u", "11th january")
+    assert reply.query.time_of_day.value == "afternoon" and "Filters applied: afternoon" in reply.text
+
+
+@pytest.mark.parametrize("command", ["drop all filters", "reset filters", "clear filters", "remove all the filters",
+                                     "no filters", "drop all filter please"])
+def test_clear_filters_keeps_route_and_date(assistant, command):
+    assistant.handle("u", "delhi to jodhpur on 5th january evening direct under 900 aed via mumbai")
+    reply = assistant.handle("u", command)
+    q = reply.query
+    assert (q.origin, q.destination, q.depart_date) == ("DEL", "JDH", date(2027, 1, 5))
+    assert (q.time_of_day, q.max_stops, q.max_price, q.via) == (None, None, None, None)
+    assert reply.text.startswith("All filters removed") and "Filters applied" not in reply.text

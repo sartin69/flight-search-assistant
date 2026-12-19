@@ -39,10 +39,13 @@ The bot remembers each person's search, so a follow-up only changes what it ment
 | "till 7th january", "until the 9th", "up to 10 jan" | Searches every day from the date already asked for up to that day (at most 7). "change to 12 jan" still means just 12 Jan. |
 | "via Delhi" | Adds a layover city. "any route" removes it; "direct only" replaces it. |
 | "any time", "stops are fine", "any airline", "no budget" | Removes that filter |
-| "Doha to Delhi tomorrow" (a new route) | Starts a fresh search |
+| "Doha to Delhi tomorrow" (a full route, new or the same one again) | Starts a fresh search: filters from the earlier search don't carry over |
+| "clear filters", "drop all filters", "reset filters", "no filters" | Removes every filter (time, stops, layover city, airline, budget, cabin, bags) and searches the same route and date again |
 | "1", "option 2", "second one", "book 3" | Picks a flight, saves a lead, sends the booking link |
 | "separate tickets", "self transfer" | Also looks for two separate tickets through a hub (one date only) |
 | "new search", "reset" | Clears everything |
+
+Every result list ends with the filters in use, e.g. *"🔎 Filters applied: afternoon departures (12:00–17:00), direct only"*, so a leftover filter is never hidden.
 
 If something is missing, it asks: "I want to fly to Delhi" → *"Where are you flying from?"* → "Abu Dhabi" → *"What date?"* → "tomorrow" → results. If nothing matches, it says which filter to drop ("Dropping the time of day filter gives 4 options. Reply *any time*").
 

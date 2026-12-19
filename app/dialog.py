@@ -116,6 +116,10 @@ def _till_end(text: str, start: date) -> Optional[date]:
     return None
 
 
+_CLEAR_FILTERS = (r"\b((drop|remove|clear|reset|delete|cancel|undo|no|without|ignore)( all| every| the| my| any)*"
+                  r" (filters?|preferences)|(all )?filters? (off|removed?|cleared?)|no filters?)\b")
+
+
 # Words the follow-up commands rely on. A misspelling within one or two letters
 # ("seperate", "cheeper", "evning", "direkt") is corrected before matching.
 # City names are not touched here: the extractor handles places.
@@ -157,6 +161,16 @@ class Assistant:
         s = self.sessions.setdefault(user_id, Session())
         text = fix_typos(message.strip().lower())
 
+        if _is(text, _CLEAR_FILTERS):
+            s.query = FlightQuery(origin=s.query.origin, destination=s.query.destination,
+                                  depart_date=s.query.depart_date, flex_days=s.query.flex_days,
+                                  alt_dates=s.query.alt_dates)
+            s.sort, s.split = "best", False
+            if s.query.missing():
+                return Reply("Done, no filters now. " + GREETING, query=s.query)
+            reply = self._search(s)
+            reply.text = "All filters removed.\n\n" + reply.text
+            return reply
         if _is(text, r"^(reset|start over|new search|clear)\b"):
             self.sessions[user_id] = Session()
             return Reply(GREETING)
@@ -178,8 +192,9 @@ class Assistant:
         if s.shifted:  # the date was moved relative to the search; ignore a from-today reading
             update = update.model_copy(update={k: None for k in FlightQuery.DATE_FIELDS})
             s.shifted = False
-        if (update.origin and update.destination and s.query.origin
-                and (update.origin, update.destination) != (s.query.origin, s.query.destination)):
+        if update.origin and update.destination and s.query.origin:
+            # A full route ("delhi to jodhpur on 11th jan") is a new search, even for the same
+            # route: filters from the earlier search (e.g. "afternoon") don't carry over.
             s.query, s.sort, s.split = FlightQuery(), "best", False   # brand-new route = new search
         new_route = s.query == FlightQuery() and before != FlightQuery()
         s.query = s.query.merged_with(update)
@@ -393,6 +408,27 @@ class Assistant:
         return "\n".join(lines)
 
     @staticmethod
+    def _active_filters(q: FlightQuery) -> list[str]:
+        hours = {TimeOfDay.morning: "05:00–12:00", TimeOfDay.afternoon: "12:00–17:00",
+                 TimeOfDay.evening: "17:00–21:00", TimeOfDay.night: "21:00–05:00"}
+        out = []
+        if q.time_of_day:
+            out.append(f"{q.time_of_day.value} departures ({hours[q.time_of_day]})")
+        if q.max_stops is not None:
+            out.append("direct only" if q.max_stops == 0 else f"max {q.max_stops} stop{'s' if q.max_stops > 1 else ''}")
+        if q.via:
+            out.append(f"layover in {place_label(q.via)}")
+        if q.airline:
+            out.append(AIRLINES.get(q.airline, {}).get("name", q.airline) + " only")
+        if q.max_price is not None:
+            out.append(f"under {q.max_price:,.0f} {q.currency or 'AED'}")
+        if q.cabin and q.cabin != Cabin.economy:
+            out.append(q.cabin.value.replace("_", " "))
+        if q.checked_bags:
+            out.append(f"{q.checked_bags} checked bag{'s' if q.checked_bags > 1 else ''}")
+        return out
+
+    @staticmethod
     def _format(q: FlightQuery, results: list[FlightResult], total: int, provider: Optional[str],
                 days: Optional[list[date]] = None) -> str:
         days = days or [q.depart_date]
@@ -435,6 +471,8 @@ class Assistant:
                           "and self-transfer routes."]
         lines += ["", f"Compare & book{f' ({first:%d %b})' if multi else ''}: {results[0].booking_url}",
                   f"Skyscanner: {skyscanner_url(q.origin, q.destination, first)}"]
+        if (active := Assistant._active_filters(q)):
+            lines += ["", "🔎 Filters applied: " + ", ".join(active) + ". Reply *clear filters* to remove them."]
         pick = "*1*" if len(results) == 1 else f"*1-{len(results)}*"
         lines.append(f"Reply {pick} to pick, or refine: *cheaper*, *evening instead*, *direct only*, *day after*, *separate tickets*.")
         return "\n".join(lines)
