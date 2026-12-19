@@ -66,7 +66,7 @@ def _airline_codes(result: FlightResult) -> list[str]:
 
 def format_details(result: FlightResult, booking: Optional[BookingInfo] = None) -> str:
     f = result.flight
-    lines = [f"✈️ *{f.airline_name} {f.flight_number}*".rstrip("* ") + "*",
+    lines = [f"*{f.airline_name} {f.flight_number}*".rstrip("* ") + "*",
              f"{place_label(f.origin)} → {place_label(f.destination)}, {f.depart:%a %d %b}", ""]
 
     # Legs and layovers
@@ -81,47 +81,47 @@ def format_details(result: FlightResult, booking: Optional[BookingInfo] = None) 
                          f"{_later(leg.depart, f.depart)} → {place_label(leg.destination)} {leg.arrive:%H:%M}"
                          f"{_later(leg.arrive, f.depart)}{plane}")
             if i in layovers:
-                lines.append(f"   🛬 Layover {_hm(layovers[i])} in {place_label(leg.destination)}")
+                lines.append(f"   Layover {_hm(layovers[i])} in {place_label(leg.destination)}")
     if not legs:
         lines.append(f"{place_label(f.origin)} {f.depart:%H:%M} → {place_label(f.destination)} {f.arrive:%H:%M}"
                      f"{_later(f.arrive, f.depart)}")
         for code, minutes in f.layovers:
-            lines.append(f"   🛬 Layover {_hm(minutes)} in {place_label(code)}")
+            lines.append(f"   Layover {_hm(minutes)} in {place_label(code)}")
     in_air = f.duration_minutes - sum(m for _, m in f.layovers)
-    total = f"⏱ Total trip {_hm(f.duration_minutes)}"
+    total = f"Total trip {_hm(f.duration_minutes)}"
     lines.append(total + (f" ({_hm(in_air)} in the air)" if f.layovers else ""))
     lines.append("")
 
     # Price, bags and sellers
-    lines.append(f"💰 *{result.price:,.0f} {result.currency}* on Google Flights")
+    lines.append(f"*{result.price:,.0f} {result.currency}* on Google Flights")
     if booking and booking.price_insight:
-        lines.append(f"📊 {booking.price_insight}")
+        lines.append(f"{booking.price_insight}")
     if booking and booking.sellers:
         cheapest = min(booking.sellers, key=lambda s: s.price)
         n = booking.sellers_seen
         seen = (f" (of {n} site{'s' if n != 1 else ''} Google showed me)" if n else "")
-        lines.append(f"🏷️ Cheapest website{seen}: *{cheapest.name}{' (the airline itself)' if cheapest.is_airline else ''}, "
+        lines.append(f"Cheapest website{seen}: *{cheapest.name}{' (the airline itself)' if cheapest.is_airline else ''}, "
                      f"{cheapest.price:,.0f} {result.currency}*"
                      + (f"\n   Book: {cheapest.url}" if cheapest.url else
                         "\n   Book it from the Google link below."))
     if booking and booking.bags:
-        lines.append(f"🧳 Bags on the cheapest fare: {booking.bags}")
+        lines.append(f"Bags on the cheapest fare: {booking.bags}")
     if booking and booking.refund:
-        lines.append(f"↩️ Cheapest fare: {booking.refund}")
+        lines.append(f"Cheapest fare: {booking.refund}")
     page = (booking.page_url if booking and booking.page_url else None) or google_booking_url(f, result.currency) \
         or result.booking_url
-    lines.append(f"🔗 This flight on Google, with every website's price: {page}")
+    lines.append(f"This flight on Google, with every website's price: {page}")
     lines.append("")
 
     # Official airline pages
     for code in _airline_codes(result):
         name = AIRLINES.get(code, {}).get("name") or code
         if code in f.baggage_urls:
-            lines.append(f"🧳 {name} baggage rules & fees: {f.baggage_urls[code]}")
+            lines.append(f"{name} baggage rules & fees: {f.baggage_urls[code]}")
         if code in FARE_RULES:
-            lines.append(f"📄 {name} fare & refund rules: {FARE_RULES[code]}")
+            lines.append(f"{name} fare & refund rules: {FARE_RULES[code]}")
         elif code not in f.baggage_urls:
-            lines.append(f"📄 {name}: check the airline's website for baggage and refund rules.")
-    lines.append("ℹ️ Whether your ticket is refundable depends on the fare you choose; "
+            lines.append(f"{name}: check the airline's website for baggage and refund rules.")
+    lines.append("Whether your ticket is refundable depends on the fare you choose; "
                  "the booking site shows it before you pay.")
     return "\n".join(lines)

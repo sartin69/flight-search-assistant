@@ -15,7 +15,7 @@
   form{display:flex;gap:8px;padding:10px;background:#f0f2f5}
   input{flex:1;padding:10px;border:0;border-radius:20px}button{border:0;border-radius:20px;padding:0 16px;background:#075e54;color:#fff}
 </style></head>
-<body><main><header>✈️ Flight Search Assistant (web demo)</header><div id="log"></div>
+<body><main><header>Flight Search Assistant (web demo)</header><div id="log"></div>
 <form id="f"><input id="t" autocomplete="off" placeholder="Dubai to Mumbai next Friday, under 900 AED, morning, direct"><button>Send</button></form></main>
 <script>
 const log=document.getElementById('log'),f=document.getElementById('f'),t=document.getElementById('t');
@@ -28,7 +28,7 @@ function fmt(s){return s.split(/(https?:\/\/\S+)/g).map((part,i)=> i%2
   : esc(part).replace(/\*(.+?)\*/g,'<b>$1</b>').replace(/_(.+?)_/g,'<i>$1</i>')).join('')}
 function add(text,cls,meta){const d=document.createElement('div');d.className='m '+cls;d.innerHTML=fmt(text)+
   (meta?'<div class="meta">'+esc(meta)+'</div>':'');log.appendChild(d);log.scrollTop=log.scrollHeight}
-// Filter buttons (⚙️ Filters, ➕ Morning, ➖ Direct only...): a tap sends the button's message.
+// Filter buttons (Filters, + Morning, − Direct only...): a tap sends the button's message.
 function buttons(rows){if(!rows||!rows.length)return;const box=document.createElement('div');box.className='btns';
   rows.flat().forEach(([label,msg])=>{const b=document.createElement('button');b.type='button';b.textContent=label;
     b.onclick=()=>send(msg,label);box.appendChild(b)});log.appendChild(box);log.scrollTop=log.scrollHeight}

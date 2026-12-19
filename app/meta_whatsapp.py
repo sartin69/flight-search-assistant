@@ -29,7 +29,7 @@ log = logging.getLogger(__name__)
 
 MAX_LEN = 4096            # Meta's limit for a text message body
 SEARCHING_AFTER_S = 2.0   # send "Searching..." if the answer isn't ready by then
-SEARCHING = "🔎 Searching live flights, one moment…"
+SEARCHING = "Searching live flights, one moment…"
 
 
 def configured() -> bool:

@@ -58,9 +58,9 @@ def test_send_with_buttons(monkeypatch):
         seen["json"] = json.loads(request.content)
         return httpx.Response(200, json={"ok": True})
     telegram.send_text("5", "hi", client=httpx.Client(transport=httpx.MockTransport(handler)),
-                       buttons=[[("➖ Afternoon", "remove the time filter")], [("➕ Morning", "morning instead")]])
+                       buttons=[[("− Afternoon", "remove the time filter")], [("+ Morning", "morning instead")]])
     kb = seen["json"]["reply_markup"]["inline_keyboard"]
-    assert kb[0][0] == {"text": "➖ Afternoon", "callback_data": "remove the time filter"} and len(kb) == 2
+    assert kb[0][0] == {"text": "− Afternoon", "callback_data": "remove the time filter"} and len(kb) == 2
 
 
 def test_webhook_routes_taps(monkeypatch):
@@ -82,7 +82,7 @@ def test_responder_puts_buttons_on_the_last_part():
     from app.dialog import Reply
     from app.meta_whatsapp import MetaResponder
     plain, with_buttons = [], []
-    r = MetaResponder(lambda u, t: Reply("a" * 5000, buttons=[[("⚙️ Filters", "show filters")]]),
+    r = MetaResponder(lambda u, t: Reply("a" * 5000, buttons=[[("Filters", "show filters")]]),
                       send=lambda u, b: plain.append(b), send_buttons=lambda u, b, k: with_buttons.append(k))
     r.respond("u", "x")
-    assert len(plain) == 1 and with_buttons == [[[("⚙️ Filters", "show filters")]]]
+    assert len(plain) == 1 and with_buttons == [[[("Filters", "show filters")]]]

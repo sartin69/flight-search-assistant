@@ -145,7 +145,7 @@ async def telegram_webhook(request: Request, background: BackgroundTasks):
     msg = telegram.incoming_text(update)
     if msg and tg.first_time(msg[0]):
         background.add_task(tg.respond, msg[1], msg[2])
-    tap = telegram.incoming_tap(update)   # a ➕/➖ filter button or ⚙️ Filters
+    tap = telegram.incoming_tap(update)   # a +/− filter button or Filters
     if tap and tg.first_time(tap[0]):
         background.add_task(telegram.answer_tap, tap[3])
         background.add_task(tg.respond, tap[1], tap[2])

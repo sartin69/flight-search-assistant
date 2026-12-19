@@ -29,7 +29,7 @@ QUESTIONS = {
 }
 LIVE_DOWN = ("I couldn't reach live flight data just now, so I can't show you real options. "
              "Please try again in a minute. I never show made-up flights.")
-FILTERS_BUTTON = [[("⚙️ Filters", "show filters")]]
+FILTERS_BUTTON = [[("Filters", "show filters")]]
 _SHOW_FILTERS = r"^(show|see|view|edit|change|my|open)?\s*(me\s+)?(my\s+|the\s+)?filters?\s*(please|pls)?[?.!]*$"
 RATE_LIMITED = ("Google is limiting my searches right now because there were too many in a short time. "
                 "Please wait about a minute and send your message again. I never show made-up flights.")
@@ -358,7 +358,7 @@ class Assistant:
         if not (s.split or auto):
             return ""
         if len(days) > 1:
-            return ("💡 Separate-ticket options work for one date at a time. Pick a date and ask for "
+            return ("Separate-ticket options work for one date at a time. Pick a date and ask for "
                     "*separate tickets* again.") if s.split else ""
         try:
             cheapest, _ = search(self.provider, q.model_copy(update={"max_price": None}), limit=1,
@@ -369,24 +369,24 @@ class Assistant:
         trips = find_split_trips(self.provider, q, beat)
         if not trips:
             if q.via and beat is None:
-                return (f"💡 I also checked separate tickets through {place_label(q.via)}: no flights "
+                return (f"I also checked separate tickets through {place_label(q.via)}: no flights "
                         "connect there within a sensible layover on that date.")
-            return ("💡 I checked separate tickets through nearby hubs, and none came out cheaper."
+            return ("I checked separate tickets through nearby hubs, and none came out cheaper."
                     if s.split else "")
         title = (f"Through {place_label(q.via)} with separate tickets" if q.via and beat is None
                  else "Cheaper with separate tickets")
-        lines = [f"💡 *{title}* (you book each flight yourself):"]
+        lines = [f"*{title}* (you book each flight yourself):"]
         for i, t in enumerate(trips, 1):
             a, b = t.first, t.second
             lines.append(f"*S{i}.* {a.airline_name} {a.flight_number} {a.depart:%H:%M}→{a.arrive:%H:%M}, then "
                          f"{b.airline_name} {b.flight_number} {b.depart:%H:%M}→{b.arrive:%H:%M}")
-            lines.append(f"    ⏱ Total trip {t.duration_minutes // 60}h{t.duration_minutes % 60:02d} · "
-                         f"🛬 Layover {t.layover_minutes // 60}h{t.layover_minutes % 60:02d} in "
+            lines.append(f"    Total trip {t.duration_minutes // 60}h{t.duration_minutes % 60:02d} · "
+                         f"Layover {t.layover_minutes // 60}h{t.layover_minutes % 60:02d} in "
                          f"{place_label(a.destination)} · *{t.price:,.0f} {t.currency}*")
             lines.append(f"    Book flight 1: {t.first_url}")
             lines.append(f"    Book flight 2: {t.second_url}")
         hubs = ", ".join(dict.fromkeys(place_label(t.first.destination) for t in trips))
-        lines.append("⚠️ Separate tickets: if the first flight is late and you miss the second, the second "
+        lines.append("Separate tickets: if the first flight is late and you miss the second, the second "
                      "airline owes you nothing. You'll usually collect your bags and check in again, so check "
                      f"whether you need a visa to enter {hubs}.")
         return "\n".join(lines)
@@ -432,7 +432,7 @@ class Assistant:
         return "\n".join(lines)
 
     def _filter_panel(self, s: Session) -> Reply:
-        """Filters in use with ➖ buttons, and the ones you can add with ➕ buttons."""
+        """Filters in use with − buttons, and the ones you can add with + buttons."""
         q = s.query
         if q.missing():
             return Reply("Search for a flight first (e.g. *Delhi to Jodhpur 11 January*), then I can show "
@@ -442,35 +442,35 @@ class Assistant:
         active = self._active_filters(q)
         text = (f"*Filters for {place_label(q.origin)} → {place_label(q.destination)}, {when}*\n"
                 + ("In use: " + ", ".join(active) + "." if active else "No filters in use.")
-                + "\nTap ➖ to remove a filter or ➕ to add one. I'll search again straight away.")
+                + "\nTap − to remove a filter or + to add one. I'll search again straight away.")
         minus, plus = [], []
         if q.time_of_day:
-            minus.append((f"➖ {q.time_of_day.value.capitalize()}", "remove the time filter"))
+            minus.append((f"− {q.time_of_day.value.capitalize()}", "remove the time filter"))
         if q.max_stops is not None:
-            minus.append(("➖ Direct only" if q.max_stops == 0 else f"➖ Max {q.max_stops} stops",
+            minus.append(("− Direct only" if q.max_stops == 0 else f"− Max {q.max_stops} stops",
                           "remove the direct filter"))
         if q.via:
-            minus.append((f"➖ Via {city_name(q.via)}", "remove the layover filter"))
+            minus.append((f"− Via {city_name(q.via)}", "remove the layover filter"))
         if q.airline:
-            minus.append((f"➖ {AIRLINES.get(q.airline, {}).get('name', q.airline)} only", "remove the airline filter"))
+            minus.append((f"− {AIRLINES.get(q.airline, {}).get('name', q.airline)} only", "remove the airline filter"))
         if q.max_price is not None:
-            minus.append((f"➖ Under {q.max_price:,.0f} {q.currency or 'AED'}", "remove the budget filter"))
+            minus.append((f"− Under {q.max_price:,.0f} {q.currency or 'AED'}", "remove the budget filter"))
         if q.cabin and q.cabin != Cabin.economy:
-            minus.append((f"➖ {q.cabin.value.replace('_', ' ').capitalize()}", "remove the cabin filter"))
+            minus.append((f"− {q.cabin.value.replace('_', ' ').capitalize()}", "remove the cabin filter"))
         if q.checked_bags:
-            minus.append((f"➖ {q.checked_bags} checked bag{'s' if q.checked_bags > 1 else ''}", "remove the bags filter"))
+            minus.append((f"− {q.checked_bags} checked bag{'s' if q.checked_bags > 1 else ''}", "remove the bags filter"))
         for bucket in BUCKETS:
             if bucket != q.time_of_day:
-                plus.append((f"➕ {bucket.value.capitalize()}", f"{bucket.value} instead"))
+                plus.append((f"+ {bucket.value.capitalize()}", f"{bucket.value} instead"))
         if q.max_stops is None:
-            plus.append(("➕ Direct only", "direct only"))
+            plus.append(("+ Direct only", "direct only"))
         if not q.cabin or q.cabin == Cabin.economy:
-            plus.append(("➕ Business class", "business class"))
+            plus.append(("+ Business class", "business class"))
         if not q.checked_bags:
-            plus.append(("➕ Checked bag", "with a checked bag"))
+            plus.append(("+ Checked bag", "with a checked bag"))
         rows = [minus[i:i + 2] for i in range(0, len(minus), 2)] + [plus[i:i + 2] for i in range(0, len(plus), 2)]
         if active:
-            rows.append([("🧹 Clear all filters", "clear filters")])
+            rows.append([("Clear all filters", "clear filters")])
         return Reply(text, query=q, results=s.last_results, buttons=rows)
 
     @staticmethod
@@ -503,7 +503,7 @@ class Assistant:
                 f"{len(days)} dates, {days[0]:%d %b}–{days[-1]:%d %b}" if days[-1] - days[0] == timedelta(days=len(days) - 1)
                 else f"{len(days)} dates ({', '.join(f'{d:%d %b}' for d in days)})")
         via = f" via {place_label(q.via)}" if q.via else ""
-        head = (f"✈️ *{place_label(q.origin)} → {place_label(q.destination)}*{via}, "
+        head = (f"*{place_label(q.origin)} → {place_label(q.destination)}*{via}, "
                 f"{when}: {total} match(es), {'best' if multi else 'top'} {len(results)}:")
         lines = [head, ""]
         if q.max_price is not None and not supported(q.currency):
@@ -513,7 +513,7 @@ class Assistant:
             stops = "direct" if f.stops == 0 else f"{f.stops} stop{'s' if f.stops > 1 else ''}" + (
                 f" via {', '.join(place_label(c.strip()) for c in f.via.split(','))}" if f.via else "")
             if f.stops and len(f.layovers) == f.stops:
-                stops = ("🛬 Layover " if f.stops == 1 else "🛬 Layovers ") + " + ".join(
+                stops = ("Layover " if f.stops == 1 else "Layovers ") + " + ".join(
                     f"{_hm(m)} in {place_label(code)}"
                     for code, m in f.layovers)
             elif f.stops == 0:
@@ -524,21 +524,21 @@ class Assistant:
             lines.append(f"*{i}.* " + (f"{f.depart:%a %d %b} · " if multi else "") +
                          f"{f.airline_name} {f.flight_number}".rstrip() +
                          f" · {f.depart:%H:%M}→{f.arrive:%H:%M}{plus}\n"
-                         f"    ⏱ Total trip {hours}h{mins:02d} · {stops} · *{r.price:,.0f} {r.currency}*")
+                         f"    Total trip {hours}h{mins:02d} · {stops} · *{r.price:,.0f} {r.currency}*")
         if q.checked_bags and not all(r.flight.bags_included for r in results):
-            lines += ["", f"🧳 You asked for {q.checked_bags} checked bag(s). Google doesn't show bag fees for "
+            lines += ["", f"You asked for {q.checked_bags} checked bag(s). Google doesn't show bag fees for "
                           "every fare, so check the airline's fare options before booking."]
         elif q.checked_bags:
-            lines += ["", f"🧳 Prices include an estimated fee for {q.checked_bags} checked bag(s)."]
+            lines += ["", f"Prices include an estimated fee for {q.checked_bags} checked bag(s)."]
         first = results[0].flight.depart.date()
         if any(r.flight.flight_id.startswith("GB-") for r in results):
-            lines += ["", "ℹ️ For this route Google only gives automated tools like me a short list. Open the "
+            lines += ["", "For this route Google only gives automated tools like me a short list. Open the "
                           "links below yourself to see the full list, including cheaper airline combinations "
                           "and self-transfer routes."]
         lines += ["", f"Compare & book{f' ({first:%d %b})' if multi else ''}: {results[0].booking_url}",
                   f"Skyscanner: {skyscanner_url(q.origin, q.destination, first)}"]
         if (active := Assistant._active_filters(q)):
-            lines += ["", "🔎 Filters applied: " + ", ".join(active) + ". Tap *⚙️ Filters* (or reply *show filters*) to change them."]
+            lines += ["", "Filters applied: " + ", ".join(active) + ". Tap *Filters* (or reply *show filters*) to change them."]
         pick = "*1*" if len(results) == 1 else f"*1-{len(results)}*"
         lines.append(f"Reply {pick} to pick, or refine: *cheaper*, *evening instead*, *direct only*, *day after*, *separate tickets*.")
         return "\n".join(lines)

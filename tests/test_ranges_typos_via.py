@@ -267,7 +267,7 @@ def _labels(reply):
 
 def test_results_carry_a_filters_button(assistant):
     reply = assistant.handle("u", "delhi to jodhpur on 5th january")
-    assert reply.buttons == [[("⚙️ Filters", "show filters")]]
+    assert reply.buttons == [[("Filters", "show filters")]]
 
 
 def test_filter_panel_shows_minus_and_plus(assistant):
@@ -275,8 +275,8 @@ def test_filter_panel_shows_minus_and_plus(assistant):
     panel = assistant.handle("u", "show filters")
     labels = _labels(panel)
     assert "In use: afternoon departures" in panel.text
-    assert "➖ Afternoon" in labels and "➖ Direct only" in labels and "🧹 Clear all filters" in labels
-    assert "➕ Morning" in labels and "➕ Afternoon" not in labels and "➕ Direct only" not in labels
+    assert "− Afternoon" in labels and "− Direct only" in labels and "Clear all filters" in labels
+    assert "+ Morning" in labels and "+ Afternoon" not in labels and "+ Direct only" not in labels
 
 
 def test_every_panel_button_works(assistant):
@@ -287,21 +287,21 @@ def test_every_panel_button_works(assistant):
         assistant.handle("u", "delhi to jodhpur on 5th january afternoon direct business class with a checked bag "
                               "under 5000 aed on indigo")
         q = assistant.handle("u", command).query
-        if label == "➖ Afternoon":
+        if label == "− Afternoon":
             assert q.time_of_day is None
-        elif label == "➖ Direct only":
+        elif label == "− Direct only":
             assert q.max_stops is None
-        elif label.startswith("➖ Under"):
+        elif label.startswith("− Under"):
             assert q.max_price is None
-        elif label.startswith("➖ IndiGo"):
+        elif label.startswith("− IndiGo"):
             assert q.airline is None
-        elif label == "➖ Business":
+        elif label == "− Business":
             assert q.cabin is None
-        elif label.startswith("➖ 1 checked"):
+        elif label.startswith("− 1 checked"):
             assert not q.checked_bags
-        elif label == "➕ Morning":
+        elif label == "+ Morning":
             assert q.time_of_day.value == "morning"
-        elif label.startswith("🧹"):
+        elif label.startswith("Clear all"):
             assert q.time_of_day is None and q.max_stops is None and q.airline is None
     fresh = assistant.handle("u", "delhi to jodhpur on 6th january")
     assert fresh.query.max_stops is None
