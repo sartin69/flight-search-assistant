@@ -121,7 +121,9 @@ Why not an official flight API? Amadeus closed its free self-service APIs in 202
 
 Free-tier limits change often, so check the provider's console. The LLM only turns text into fields. It never sees flight data, so it can't invent flights or prices, and its output is checked against the airport and airline lists before use.
 
-### WhatsApp (Meta Cloud API, recommended)
+### WhatsApp (Meta Cloud API, not in use)
+
+Meta now asks for business verification (a registered business's documents) before even the free test number can send messages, so this route is kept in the code but not used.
 
 1. On developers.facebook.com create an app with the WhatsApp use case. **WhatsApp → API Setup** gives a free test number, its **Phone number ID** and a temporary access token. Add your own phone under **To** (up to 5 test recipients).
 2. Expose your local server, e.g. `cloudflared tunnel --url http://localhost:8000`.
@@ -133,6 +135,12 @@ The webhook answers Meta at once and replies through the Graph API in the backgr
 ### Keep it running (Windows)
 
 `scripts/start-bot.ps1` starts the bot plus an ngrok tunnel on your free, fixed ngrok domain (`NGROK_DOMAIN` in `.env`) and restarts either if it stops; logs go to `data/logs/`. `scripts/install-autostart.ps1` registers it as a scheduled task that runs at every logon. The laptop still has to be on and awake.
+
+What that means in practice:
+- **Laptop off or asleep:** Telegram keeps messages for up to 24 hours and the bot answers them when it comes back, so replies are late, not lost. The web chat link doesn't open at all.
+- **The watchdog itself isn't watched.** If the PowerShell loop stops, nothing restarts it until the next logon. Run `Start-ScheduledTask -TaskName FlightBot`, or sign out and back in.
+- **ngrok's free plan** shows visitors a one-time "You are about to visit…" page; they click *Visit Site* to reach the chat.
+- **Why not a cloud server:** it would run 24/7, but Google may be stricter with searches from cloud data centres than from a home connection. That hasn't been tested yet.
 
 ### WhatsApp (Twilio sandbox)
 
