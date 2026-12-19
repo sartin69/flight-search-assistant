@@ -206,3 +206,13 @@ def test_clear_filters_keeps_route_and_date(assistant, command):
     assert (q.origin, q.destination, q.depart_date) == ("DEL", "JDH", date(2027, 1, 5))
     assert (q.time_of_day, q.max_stops, q.max_price, q.via) == (None, None, None, None)
     assert reply.text.startswith("All filters removed") and "Filters applied" not in reply.text
+
+
+@pytest.mark.parametrize("command, gone, kept", [
+    ("remove the afternoon filter", "time_of_day", "max_stops"),
+    ("drop the direct filter", "max_stops", "time_of_day"),
+])
+def test_remove_one_filter(assistant, command, gone, kept):
+    assistant.handle("u", "delhi to jodhpur on 5th january afternoon direct")
+    q = assistant.handle("u", command).query
+    assert getattr(q, gone) is None and getattr(q, kept) is not None

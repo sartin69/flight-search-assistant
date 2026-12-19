@@ -120,6 +120,11 @@ _CLEAR_FILTERS = (r"\b((drop|remove|clear|reset|delete|cancel|undo|no|without|ig
                   r" (filters?|preferences)|(all )?filters? (off|removed?|cleared?)|no filters?)\b")
 
 
+_ONE_FILTER = [(r"morning|afternoon|evening|night|time", "time_of_day"), (r"direct|stops?|non ?stop", "max_stops"),
+               (r"budget|price", "max_price"), (r"airline", "airline"), (r"layover|via|route", "via"),
+               (r"cabin|class|business|premium|first", "cabin"), (r"bags?|baggage|luggage", "checked_bags")]
+
+
 # Words the follow-up commands rely on. A misspelling within one or two letters
 # ("seperate", "cheeper", "evning", "direkt") is corrected before matching.
 # City names are not touched here: the extractor handles places.
@@ -161,6 +166,15 @@ class Assistant:
         s = self.sessions.setdefault(user_id, Session())
         text = fix_typos(message.strip().lower())
 
+        one = re.search(r"\b(?:drop|remove|clear|reset|delete|cancel|no)\s+(?:the\s+|my\s+)?([a-z ]+?)\s+filter\b", text)
+        if one and s.query.origin and not re.fullmatch(r"(all|every|any)( the)?", one[1]):
+            field = next((f for words, f in _ONE_FILTER if re.search(words, one[1])), None)
+            if field:
+                setattr(s.query, field, None)
+                if field == "max_price":
+                    s.sort = "best"
+                if not s.query.missing():
+                    return self._search(s)
         if _is(text, _CLEAR_FILTERS):
             s.query = FlightQuery(origin=s.query.origin, destination=s.query.destination,
                                   depart_date=s.query.depart_date, flex_days=s.query.flex_days,
