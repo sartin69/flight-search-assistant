@@ -43,6 +43,10 @@ class FlightQuery(BaseModel):
     # ("12, 14 or 16 jan", "20-22 dec", "friday or saturday").
     flex_days: Optional[int] = Field(None, ge=1, le=3)
     alt_dates: Optional[list[date]] = None
+    # A city the trip must connect in ("via Mumbai", "layover in Doha",
+    # "Dubai to Mumbai to Jodhpur"). IATA code; matched by city, so any of
+    # that city's airports counts.
+    via: Optional[str] = Field(None, description="IATA code of the required layover city")
 
     REQUIRED: ClassVar[tuple[str, ...]] = ("origin", "destination", "depart_date")
     MAX_DATES: ClassVar[int] = 7

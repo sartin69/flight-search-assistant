@@ -34,9 +34,18 @@ _MONTHS = ["january", "february", "march", "april", "may", "june", "july", "augu
            "october", "november", "december"]
 
 
-def fix_month_typos(message: str) -> str:
-    """Correct misspelt month names ("janaury", "febuary", "decmber") before any parsing."""
+# Words that point at a month even without a day number next to them ("in febrari", "till janury").
+_MONTH_CUE = r"\b(in|on|of|till|until|untill|from|by|to|early|mid|late|end|next|this|starting|before|after)\s+$"
+
+
+def _month_guess(word: str, cutoff: float) -> Optional[str]:
     import difflib
+    close = difflib.get_close_matches(word, _MONTHS, n=1, cutoff=cutoff)
+    return close[0] if close else None
+
+
+def fix_month_typos(message: str) -> str:
+    """Correct misspelt month names ("janaury", "febrari", "decmber", "aprl") before any parsing."""
     import re
 
     from app.airports import city_index
@@ -46,15 +55,37 @@ def fix_month_typos(message: str) -> str:
     def fix(m: "re.Match") -> str:
         word = m.group(0)
         low = word.lower()
-        if len(low) < 5 or low in _MONTHS or low in places:
+        if len(low) < 4 or low in _MONTHS or low in places:
             return word
-        # Only next to a day number ("9th janaury", "janaury 9"), so "marched" stays a word.
+        # Only next to a day number ("9th janaury", "janaury 9") or after a word like "in"/"till"
+        # ("in febrari"), so ordinary words such as "marched" stay as they are.
         before, after = message[max(0, m.start() - 8):m.start()], message[m.end():m.end() + 8]
-        if not (re.search(r"\d(st|nd|rd|th)?\s*(of\s+)?$", before) or re.match(r"\s*\d", after)):
+        by_number = re.search(r"\d(st|nd|rd|th)?\s*(of\s+)?$", before) or re.match(r"\s*\d", after)
+        if not by_number and not (len(low) >= 5 and re.search(_MONTH_CUE, message[max(0, m.start() - 12):m.start()].lower())):
             return word
-        close = difflib.get_close_matches(low, _MONTHS, n=1, cutoff=0.75)
-        return close[0] if close else word
+        guess = _month_guess(low, 0.75)
+        return guess if guess else word
     return re.sub(r"[A-Za-z]+", fix, message)
+
+
+def unclear_month_words(message: str) -> list[str]:
+    """Words that look like a badly misspelt month the fixer wasn't sure enough to correct.
+    When there are any, Gemini's reading of the date wins over the rule parser's."""
+    import re
+
+    from app.airports import city_index
+
+    places = {w for name in city_index() for w in name.split()}
+    words = [w for w in re.findall(r"[a-z]+", message.lower()) if len(w) >= 4]
+    return [w for w in words if w not in _MONTHS and w not in places
+            and not _month_guess(w, 0.75) and _month_guess(w, 0.6)
+            and w not in _COMMON_WORDS]
+
+
+# Ordinary words that are a near miss for a month name.
+_COMMON_WORDS = {"marry", "match", "maybe", "many", "mary", "jury", "junk", "jump", "tune", "dune",
+                 "number", "member", "remember", "ember", "decent", "octave", "augur", "mayor", "apply",
+                 "aprons", "marks", "market", "main", "julie", "summer", "sober", "mumbai", "embers"}
 
 
 class Extractor:
@@ -75,7 +106,9 @@ class Extractor:
         """Return (query, unassigned city codes)."""
         message = fix_month_typos(message)   # "9th janaury" must not become 9 Dec
         rule_result = rules.extract(message, today)
-        if self.llm is not None:
+        if self.llm is not None and unclear_month_words(message):
+            # A typo the rules can't place ("fbrri"): let Gemini read the date.
+            rule_result.explicit -= set(FlightQuery.DATE_FIELDS)
             try:
                 query = self.llm.extract(message, today, awaiting)
                 self.last_used = "llm"

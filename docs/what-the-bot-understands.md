@@ -13,12 +13,13 @@ Examples below assume today is **Sunday 6 Dec 2026**. "Rules" results were produ
 |---|---|---|
 | **From / To** (required) | ~7,600 airports by city, airport name or code. "X to Y", "from X to Y", "to Y from X", "X - Y". Multi-airport cities use the main airport. | "flying to Delhi from Abu Dhabi" → AUH → DEL<br>"Heathrow to Dubai" → LHR → DXB<br>"JFK to LAX" → JFK → LAX<br>"Dubai to Paris" → DXB → CDG |
 | **Date** (required) | today, tonight, tomorrow, day after tomorrow; weekday ("Friday" = "next Friday" = first Friday after today); "this weekend" = Saturday; "in 3 days"; "next week" = +7 days; "in 3 days", "after 2 days", "3 days from now"; "next week" = +7 days; "20 Dec", "Dec 20th", "20/12" (day/month), "2026-12-20", "on the 23rd" (this month or next); Hinglish "kal" (tomorrow), "parso" (day after tomorrow). Past dates roll to next year. | "next Friday" → 11 Dec<br>"after 2 days" → 8 Dec<br>"5th jan" → 5 Jan 2027<br>"this weekend" → 12 Dec |
-| **Several dates** | "12 jan ± 2 days", "+/- 2 days", "up to 2 days before or after", "flexible by a day" (max ±3); ranges "20-22 dec", "5th to 7th feb"; lists "12, 14 or 16 jan", "friday or saturday"; "any day next week". At most 7 dates; past days are skipped. The bot searches each date and shows the best options across them, each with its date and its own booking link. | "12 jan ± 2 days" → 10–14 Jan<br>"12, 14 or 16 jan" → 3 dates |
+| **Several dates** | "12 jan ± 2 days", "+/- 2 days", "up to 2 days before or after", "flexible by a day" (max ±3); ranges "20-22 dec", "5th to 7th feb", "5th january till 7th january", "30 dec to 2 jan", "5th jan till the 9th"; lists "12, 14 or 16 jan", "friday or saturday"; "any day next week". At most 7 dates; past days are skipped. The bot searches each date and shows the best options across them, each with its date and its own booking link. | "12 jan ± 2 days" → 10–14 Jan<br>"12, 14 or 16 jan" → 3 dates |
 | **Budget + currency** | "under / below / max / up to / within / budget / not more than X", "X or less", "15k". AED, INR, USD, EUR, GBP, SAR, QAR, OMR, KWD, BHD (words and symbols ₹ $ £ €). No currency → AED. | "under 900 AED" → ≤ 900 AED<br>"up to 10k INR" → ≤ ₹10,000<br>"under 500 euros" → ≤ €500 (≈ 2,100 AED) |
 | **Time of day** | morning 05–12, afternoon 12–17, evening 17–21 ("after work"), night 21–05 ("red-eye", "overnight", "tonight") | "wednesday red-eye" → night<br>"after work" → evening |
 | **Stops** | "direct", "non-stop", "no layovers" → 0; "one stop ok" → ≤ 1; "two stops" → ≤ 2 | "no layovers" → direct only |
 | **Airline** | Emirates, flydubai, Etihad, Air Arabia, IndiGo, Air India, Air India Express, Qatar Airways | "air india express" → IX only |
 | **Cabin** | economy, premium economy, business, first class | "business class" → business |
+| **Layover city** | "via Mumbai", "through Delhi", "layover in Mumbai", "Mumbai layover", "stop in Muscat", "Doha stopover", or three cities in a row: "Dubai to Mumbai to Jodhpur" (the middle one is the layover). Only trips that connect in that city are shown (any of its airports counts). If none do, the bot says so and offers separate tickets through that city. | "Dubai to Mumbai to Jodhpur" → DXB → JDH via BOM |
 | **Checked bag** | "checked / check-in bag", "with luggage", "20kg" | "with a checkin bag" → 1 bag (reply warns if Google can't confirm the bag fee) |
 
 **Full example:** "Jaipur to Dubai 5th jan below 2000aed with a checkin bag, direct" → JAI → DXB, 5 Jan 2027, ≤ 2,000 AED, direct, 1 checked bag. Both engines get this right.
@@ -35,6 +36,8 @@ The bot remembers each person's search, so a follow-up only changes what it ment
 | "earlier" / "later" | Moves the time-of-day band |
 | "day after" / "day before" | Every searched date moves by 1 day |
 | "after 2 days", "3 days later", "2 days earlier" (as a follow-up) | Counts from the date you asked for: "26 dec" → "day after" → "after 2 days" gives 28 Dec (a new request like "Dubai to Mumbai after 2 days" still counts from today) |
+| "till 7th january", "until the 9th", "up to 10 jan" | Searches every day from the date already asked for up to that day (at most 7). "change to 12 jan" still means just 12 Jan. |
+| "via Delhi" | Adds a layover city. "any route" removes it; "direct only" replaces it. |
 | "any time", "stops are fine", "any airline", "no budget" | Removes that filter |
 | "Doha to Delhi tomorrow" (a new route) | Starts a fresh search |
 | "1", "option 2", "second one", "book 3" | Picks a flight, saves a lead, sends the booking link |
@@ -51,6 +54,8 @@ If something is missing, it asks: "I want to fly to Delhi" → *"Where are you f
 | "Hyderabad to Dubai before noon on the 14th" | ✗ wrong time band | ✓ morning |
 | "dxb 2 bom fri mrng direct <900" | ✗ misses "mrng" | ✓ morning |
 | "DXB-DEL 15.12 nonstop" | ✗ no date | ✓ 15 Dec |
+
+Misspelt months next to a day number or after "in / till / from" ("5th febrari", "in febrari", "till janury", "5 aprl") are corrected before either engine reads the message. When a word looks like a month but is too garbled to correct safely ("on the 5th fbrri"), the rules stop overriding the date and Gemini's reading wins.
 
 ## 4. Where it fails
 

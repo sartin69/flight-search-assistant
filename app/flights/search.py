@@ -22,6 +22,24 @@ def time_bucket(flight: Flight) -> TimeOfDay:
     return TimeOfDay.night
 
 
+def connection_airports(flight: Flight) -> list[str]:
+    """Airports the trip stops in on the way, from its legs, Google's layover text or its 'via'."""
+    codes = [leg.destination for leg in flight.legs[:-1]]
+    codes += [code for code, _ in flight.stated_layovers]
+    codes += [c.strip() for c in (flight.via or "").split(",") if c.strip()]
+    return list(dict.fromkeys(codes))
+
+
+def connects_in(flight: Flight, via: str) -> bool:
+    """True if the trip lays over in `via`'s city (BOM, or any London airport for LHR)."""
+    from app.airports import city_name
+    stops = connection_airports(flight)
+    if via in stops:
+        return True
+    city = (city_name(via) or "").lower()
+    return bool(city) and any((city_name(code) or "").lower() == city for code in stops)
+
+
 def matches(flight: Flight, q: FlightQuery) -> bool:
     # An unsupported currency can't be converted, so its budget isn't applied
     # (the reply says so) rather than being misread as AED.
@@ -32,6 +50,8 @@ def matches(flight: Flight, q: FlightQuery) -> bool:
     if q.max_stops is not None and flight.stops > q.max_stops:
         return False
     if q.airline is not None and flight.airline != q.airline:
+        return False
+    if q.via is not None and not connects_in(flight, q.via):
         return False
     return True
 

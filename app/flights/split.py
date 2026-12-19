@@ -65,11 +65,12 @@ def pick_hubs(origin: str, destination: str, limit: int = MAX_HUBS) -> list[str]
 
 def find_split_trips(provider: FlightProvider, q: FlightQuery, beat_price_aed: Optional[float],
                      limit: int = 2) -> list[SplitTrip]:
-    """Cheapest split-ticket pairs for q's single date, cheaper than beat_price_aed."""
+    """Cheapest split-ticket pairs for q's single date, cheaper than beat_price_aed.
+    With q.via set, only that city is tried as the hub."""
     if q.missing() or q.max_stops == 0:
         return []
     cabin = q.cabin or Cabin.economy
-    hubs = pick_hubs(q.origin, q.destination)
+    hubs = [q.via] if q.via else pick_hubs(q.origin, q.destination)
     if not hubs:
         return []
     day = q.depart_date
@@ -85,8 +86,8 @@ def find_split_trips(provider: FlightProvider, q: FlightQuery, beat_price_aed: O
         found = dict(pool.map(fetch, jobs))
 
     # Departure-time and airline filters apply to the first flight; budget to the total.
-    first_q = q.model_copy(update={"max_price": None, "max_stops": 0})
-    second_q = q.model_copy(update={"max_price": None, "max_stops": 0, "time_of_day": None})
+    first_q = q.model_copy(update={"max_price": None, "max_stops": 0, "via": None})
+    second_q = q.model_copy(update={"max_price": None, "max_stops": 0, "time_of_day": None, "via": None})
     currency = (q.currency if supported(q.currency) else "AED") or "AED"
     budget_aed = to_aed(q.max_price, q.currency) if q.max_price is not None and supported(q.currency) else None
     trips = []

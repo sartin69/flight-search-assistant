@@ -42,10 +42,11 @@ SCHEMA = {
         "flex_days": {"type": ["integer", "null"], "description": "search +/- this many days (1-3)"},
         "alt_dates": {"type": ["array", "null"], "items": {"type": "string"},
                       "description": "other acceptable dates, YYYY-MM-DD"},
+        "via": {**_NULLABLE_STR, "description": "IATA code of the city the trip must connect in"},
     },
     "required": ["origin", "destination", "depart_date", "max_price", "currency",
                  "time_of_day", "max_stops", "airline", "cabin", "checked_bags",
-                 "flex_days", "alt_dates"],
+                 "flex_days", "alt_dates", "via"],
     "additionalProperties": False,
 }
 
@@ -63,7 +64,10 @@ Rules:
 - cabin: only if the message names a cabin.
 - checked_bags: number of checked (check-in) bags the price must include, if the message asks for any.
 - Several acceptable dates: depart_date is the earliest; list the others in alt_dates ("12, 14 or 16 jan" -> depart_date 12 Jan, alt_dates [14 Jan, 16 Jan]; "20-22 dec" -> 20 Dec plus [21 Dec, 22 Dec]; "friday or saturday" likewise).
-- flex_days: for "+/- 2 days", "up to 2 days before or after", "flexible by a day": the number of days either side (max 3). Otherwise null."""
+- flex_days: for "+/- 2 days", "up to 2 days before or after", "flexible by a day": the number of days either side (max 3). Otherwise null.
+- Date ranges: "5th till 7th jan", "from 5 jan until 9 jan" -> depart_date the first day, alt_dates every later day up to the last (at most 7 days in all).
+- via: a city the customer wants the trip to connect or lay over in ("via Mumbai", "layover in Doha", "stop in Muscat"). "Dubai to Mumbai to Jodhpur" means origin Dubai, via Mumbai, destination Jodhpur. Otherwise null.
+- Read through spelling mistakes in city and month names ("febrari" = February, "jaipr" = Jaipur)."""
 
 
 PRESETS = {
@@ -84,7 +88,7 @@ def build_system_prompt(today: date, awaiting: Optional[str]) -> str:
     )
 
 
-PROMPT_VERSION = 4  # bump when SYSTEM changes, so eval caches don't mix prompt versions
+PROMPT_VERSION = 5  # bump when SYSTEM changes, so eval caches don't mix prompt versions
 
 METRO_CODES = {"LON": "LHR", "NYC": "JFK", "PAR": "CDG", "TYO": "HND", "MIL": "MXP", "ROM": "FCO",
                "MOW": "SVO", "WAS": "IAD", "CHI": "ORD", "BJS": "PEK", "SEL": "ICN", "OSA": "KIX",
@@ -141,8 +145,10 @@ def to_query(data: dict) -> FlightQuery:
         data["max_price"] = float(data["max_price"]) if data.get("max_price") is not None else None
     except (TypeError, ValueError):
         data["max_price"] = None
-    for key in ("origin", "destination"):
+    for key in ("origin", "destination", "via"):
         data[key] = resolve_place(data.get(key))
+    if data["via"] in (data["origin"], data["destination"]):
+        data["via"] = None
     airline = (data.get("airline") or "").upper()
     data["airline"] = airline if airline in AIRLINES else None
     if data.get("currency"):

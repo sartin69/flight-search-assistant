@@ -89,6 +89,33 @@ def _date_shift(text: str):
     return None
 
 
+_TILL = re.compile(r"\b(?:till|until|untill|til|upto|up to|through|thru|to)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?"
+                   r"(?:\s+(?:of\s+)?([a-z]+))?")
+
+
+def _till_end(text: str, start: date) -> Optional[date]:
+    """The last day in 'till 7th january' / 'until the 9th' / 'up to 10 jan', or None.
+    'to' alone ("change to 7 jan") only counts with 'from' before it."""
+    from app.extraction import fix_month_typos
+    from app.extraction.rules import MONTHS
+    text = fix_month_typos(text)
+    for m in _TILL.finditer(text):
+        if m.group(0).startswith("to ") and not re.search(r"\bfrom\b", text[:m.start()]):
+            continue
+        day, month = int(m[1]), MONTHS.get(m[2] or "")
+        for k in range(13):   # the first such day after the start date
+            year, mo = start.year + (start.month - 1 + k) // 12, (start.month - 1 + k) % 12 + 1
+            if month and mo != month:
+                continue
+            try:
+                end = date(year, mo, day)
+            except ValueError:
+                continue
+            if end > start:
+                return end
+    return None
+
+
 # Words the follow-up commands rely on. A misspelling within one or two letters
 # ("seperate", "cheeper", "evning", "direkt") is corrected before matching.
 # City names are not touched here: the extractor handles places.
@@ -154,7 +181,19 @@ class Assistant:
         if (update.origin and update.destination and s.query.origin
                 and (update.origin, update.destination) != (s.query.origin, s.query.destination)):
             s.query, s.sort, s.split = FlightQuery(), "best", False   # brand-new route = new search
+        new_route = s.query == FlightQuery() and before != FlightQuery()
         s.query = s.query.merged_with(update)
+        # "till 7th january" after a search for 5 Jan: every day from 5 to 7 Jan.
+        start = before.depart_date if before.depart_date and not new_route else None
+        if start and (end := _till_end(text, start)) and not (update.alt_dates or update.flex_days):
+            s.query.depart_date, s.query.flex_days = start, None
+            last = min((end - start).days, FlightQuery.MAX_DATES - 1)
+            s.query.alt_dates = [start + timedelta(days=i) for i in range(1, last + 1)] or None
+            update = update.model_copy(update={"depart_date": start})
+        if update.via and s.query.max_stops == 0:
+            s.query.max_stops = None          # a layover city needs at least one stop
+        if update.max_stops == 0 and not update.via:
+            s.query.via = None                # "direct only" drops the layover city
         if update.depart_date is not None:
             s.anchor = (s.query.depart_date, tuple(s.query.alt_dates or ()))
         for code in unassigned:
@@ -226,6 +265,9 @@ class Assistant:
             q.time_of_day, changed = None, True
         if _is(text, r"\b(stops? (are|is) (fine|ok)|with stops|any stops|layovers? (are|is) (fine|ok))\b"):
             q.max_stops, changed = None, True
+        if q.via and _is(text, r"\b(any (route|layover|connection|stop)|any city|remove (the )?(via|layover)|"
+                                 r"(layover|connection|route) doesn'?t matter|without (the )?(via|layover city))\b"):
+            q.via, changed = None, True
         if _is(text, r"\b(any airline|other airlines?|doesn'?t matter which airline)\b"):
             q.airline, changed = None, True
         if _is(text, r"\b(no budget|any price|price doesn'?t matter|remove (the )?budget)\b"):
@@ -273,7 +315,7 @@ class Assistant:
     def _split_section(self, s: Session, days: list[date], no_results: bool) -> str:
         """Separate-ticket options: when asked for, or when nothing fits the budget."""
         q = s.query
-        auto = no_results and q.max_price is not None
+        auto = no_results and (q.max_price is not None or q.via is not None)
         if not (s.split or auto):
             return ""
         if len(days) > 1:
@@ -287,9 +329,14 @@ class Assistant:
         beat = cheapest[0].flight.price_aed if cheapest else None
         trips = find_split_trips(self.provider, q, beat)
         if not trips:
+            if q.via and beat is None:
+                return (f"💡 I also checked separate tickets through {place_label(q.via)}: no flights "
+                        "connect there within a sensible layover on that date.")
             return ("💡 I checked separate tickets through nearby hubs, and none came out cheaper."
                     if s.split else "")
-        lines = ["💡 *Cheaper with separate tickets* (you book each flight yourself):"]
+        title = (f"Through {place_label(q.via)} with separate tickets" if q.via and beat is None
+                 else "Cheaper with separate tickets")
+        lines = [f"💡 *{title}* (you book each flight yourself):"]
         for i, t in enumerate(trips, 1):
             a, b = t.first, t.second
             lines.append(f"*S{i}.* {a.airline_name} {a.flight_number} {a.depart:%H:%M}→{a.arrive:%H:%M}, then "
@@ -307,6 +354,14 @@ class Assistant:
 
     def _no_results(self, s: Session) -> str:
         q = s.query
+        if q.via:
+            try:
+                _, total = search(self.provider, q.model_copy(update={"via": None}), limit=1, today=self.today())
+            except ProviderError:
+                total = 0
+            if total:
+                return (f"None of the {total} flight(s) I found stop in {place_label(q.via)}. "
+                        "Reply *any route* to see them anyway, or try another date.")
         relax = [("time_of_day", "any time"), ("max_stops", "1 stop is fine"),
                  ("airline", "any airline"), ("max_price", "no budget")]
         for fieldname, phrase in relax:
@@ -345,7 +400,8 @@ class Assistant:
         when = (f"{days[0]:%a %d %b}" if not multi else
                 f"{len(days)} dates, {days[0]:%d %b}–{days[-1]:%d %b}" if days[-1] - days[0] == timedelta(days=len(days) - 1)
                 else f"{len(days)} dates ({', '.join(f'{d:%d %b}' for d in days)})")
-        head = (f"✈️ *{place_label(q.origin)} → {place_label(q.destination)}*, "
+        via = f" via {place_label(q.via)}" if q.via else ""
+        head = (f"✈️ *{place_label(q.origin)} → {place_label(q.destination)}*{via}, "
                 f"{when}: {total} match(es), {'best' if multi else 'top'} {len(results)}:")
         lines = [head, ""]
         if q.max_price is not None and not supported(q.currency):

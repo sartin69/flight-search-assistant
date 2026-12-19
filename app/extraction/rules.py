@@ -77,8 +77,8 @@ def _find_aliases(text: str, aliases: list[tuple[str, str]], taken: list[tuple[i
 
 
 _NEGATED = re.compile(r"\b(no|not|except|avoid|without|other than|anything but)\s+$")
-_CUE = re.compile(r"(from|out of|leaving|departing|depart|ex|to|for|towards|into|reach|in|via|"
-                  r"arriving in|arrive in|landing in|se)\s+$")
+_CUE = re.compile(r"(from|out of|leaving|departing|depart|ex|to|for|towards|into|reach|in|at|via|through|thru|"
+                  r"arriving in|arrive in|landing in|se|-|–|→|->|>)\s+$")
 _TOKEN = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
 
 
@@ -115,7 +115,33 @@ def _find_airports(original: str, text: str, taken: list[tuple[int, int]]):
     return hits
 
 
+# "via Mumbai", "through Doha", "layover in Mumbai", "stop in Muscat", "connecting in Delhi".
+_VIA_BEFORE = re.compile(r"(via|through|thru|connecting (?:in|at|through|via)|"
+                         r"(?:layover|lay over|stopover|stop over|stop|transit|connection|change)s?"
+                         r" (?:in|at|through))\s+$")
+# "Mumbai layover", "a Doha stopover".
+_VIA_AFTER = re.compile(r"\s*(layover|lay over|stopover|stop over|transit|connection)\b")
+_CHAIN = r"\s*(to|-|–|→|->|>|2)\s*"
+
+
 def _assign_cities(text: str, hits: list[tuple[int, int, str]]):
+    """-> (origin, destination, via, unassigned)."""
+    via = None
+    rest = []
+    for start, end, code in hits:
+        if _VIA_BEFORE.search(text[max(0, start - 30):start]) or _VIA_AFTER.match(text[end:end + 20]):
+            via = via or code
+        else:
+            rest.append((start, end, code))
+    hits = rest
+    # "Dubai to Mumbai to Jodhpur": the middle city is the layover.
+    if via is None:
+        for i in range(len(hits) - 2):
+            a, b, c = hits[i:i + 3]
+            if (re.fullmatch(_CHAIN, text[a[1]:b[0]]) and re.fullmatch(_CHAIN, text[b[1]:c[0]])
+                    and not re.search(r"(to|for|towards|into)\s+$", text[max(0, a[0] - 22):a[0]])):
+                others = [h[2] for h in hits if h not in (a, b, c) and h[2] not in (a[2], b[2], c[2])]
+                return a[2], c[2], b[2], others
     origin = destination = None
     unassigned: list[str] = []
     for i, (start, end, code) in enumerate(hits):
@@ -124,13 +150,12 @@ def _assign_cities(text: str, hits: list[tuple[int, int, str]]):
             origin = origin or code
         elif re.search(r"(to|for|towards|into|reach|arriving in|arrive in|landing in)\s+$", before):
             destination = destination or code
-        elif i + 1 < len(hits) and re.fullmatch(r"\s*(to|-|–|→|->|>|2)\s*",
-                                                text[end:hits[i + 1][0]]):
+        elif i + 1 < len(hits) and re.fullmatch(_CHAIN, text[end:hits[i + 1][0]]):
             origin = origin or code
             destination = destination or hits[i + 1][2]
         elif code not in (origin, destination):
             unassigned.append(code)
-    unassigned = [c for c in unassigned if c not in (origin, destination)]
+    unassigned = [c for c in unassigned if c not in (origin, destination, via)]
     # Two cities without any cue: assume "<origin> ... <destination>" order.
     if origin is None and destination is None and len(unassigned) >= 2:
         origin, destination, unassigned = unassigned[0], unassigned[1], unassigned[2:]
@@ -138,7 +163,9 @@ def _assign_cities(text: str, hits: list[tuple[int, int, str]]):
         destination = unassigned.pop(0)
     elif destination and origin is None and unassigned:
         origin = unassigned.pop(0)
-    return origin, destination, unassigned
+    if via in (origin, destination):
+        via = None
+    return origin, destination, via, unassigned
 
 
 def _next_weekday(today: date, weekday: int, strictly_after: bool) -> date:
@@ -194,8 +221,43 @@ def _expand(days: list[int], seps: list[str]) -> list[int]:
     return out
 
 
+def _span(start: Optional[date], end: date) -> Optional[list[date]]:
+    """Every day from start to end (end rolls to next year if needed), at most 7."""
+    if start is None:
+        return None
+    while end < start:
+        end = end.replace(year=end.year + 1)
+    n = min((end - start).days, FlightQuery.MAX_DATES - 1)
+    return [start + timedelta(days=i) for i in range(n + 1)]
+
+
+def _month_range_dates(text: str, today: date) -> Optional[list[date]]:
+    """'5th january till 7th january', '30 dec to 2 jan', 'jan 5 until jan 7', '5th jan till the 9th'."""
+    months = "|".join(sorted(MONTHS, key=len, reverse=True))
+    day = rf"(\d{{1,2}}){_ORD}"
+    sep = rf"(?:{_RANGE_SEP}|\s*(?:up ?to|upto|untill)\s*)(?:the\s+)?"
+
+    def make(d1, m1, d2, m2):
+        start = _roll_year(today, MONTHS[m1], int(d1))
+        try:
+            end = date(start.year, MONTHS[m2], int(d2)) if start else None
+        except ValueError:
+            return None
+        return _span(start, end) if end else None
+
+    if m := re.search(rf"\b{day}\s*(?:of\s+)?({months}){sep}{day}\s*(?:of\s+)?({months})\b", text):
+        return make(m[1], m[2], m[3], m[4])
+    if m := re.search(rf"\b({months})\s+{day}{sep}({months})\s+{day}(?![\d:])", text):
+        return make(m[2], m[1], m[4], m[3])
+    if m := re.search(rf"\b{day}\s*(?:of\s+)?({months}){sep}{day}\b(?!\s*(?:{months}|am|pm|:|\.\d))", text):
+        return make(m[1], m[2], m[3], m[2])
+    return None
+
+
 def _month_day_dates(text: str, today: date) -> Optional[list[date]]:
     """'12 jan', 'jan 12', '12, 14 or 16 jan', '20-22 dec', '5th to 7th feb', 'dec 20-22'."""
+    if found := _month_range_dates(text, today):
+        return found
     months = "|".join(sorted(MONTHS, key=len, reverse=True))
     sep = rf"(?:{_RANGE_SEP}|{_LIST_SEP})"
     day = rf"\d{{1,2}}{_ORD}"
@@ -361,7 +423,7 @@ def extract(message: str, today: date) -> RuleExtraction:
     airline_hits = [h for h in _find_aliases(text, AIRLINE_ALIASES, taken)
                     if not _NEGATED.search(text[max(0, h[0] - 15):h[0]])]
     city_hits = _find_airports(original, text, taken)
-    origin, destination, unassigned = _assign_cities(text, city_hits)
+    origin, destination, via, unassigned = _assign_cities(text, city_hits)
     max_price, currency = _parse_budget(text)
     when = _parse_date(text, today)
     explicit = {"cabin", "checked_bags"} & {k for k, v in (("cabin", _parse_cabin(text)),
@@ -370,6 +432,9 @@ def extract(message: str, today: date) -> RuleExtraction:
         explicit |= {"depart_date", "flex_days", "alt_dates"}
     if currency and _CURRENCY_STATED.search(text):
         explicit.add("currency")
+    if via:
+        # "via X" / "A to X to B" is unambiguous; an LLM tends to make X the destination.
+        explicit |= {"via"} | ({"origin", "destination"} if origin and destination else set())
     query = FlightQuery(
         origin=origin,
         destination=destination,
@@ -383,5 +448,6 @@ def extract(message: str, today: date) -> RuleExtraction:
         airline=airline_hits[0][2] if airline_hits else None,
         cabin=_parse_cabin(text),
         checked_bags=_parse_bags(text),
+        via=via,
     )
     return RuleExtraction(query=query, unassigned_cities=unassigned, explicit=explicit)
