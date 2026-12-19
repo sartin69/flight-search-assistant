@@ -4,7 +4,7 @@
   "model": "gemini-3.5-flash-lite",
   "reference_date": "2026-12-06",
   "n": 12,
-  "exact_match": 0.8333333333333334,
+  "exact_match": 0.9166666666666666,
   "field_accuracy": {
     "origin": 1.0,
     "destination": 1.0,
@@ -13,14 +13,14 @@
     "currency": 1.0,
     "time_of_day": 1.0,
     "max_stops": 1.0,
-    "airline": 0.9166666666666666,
+    "airline": 1.0,
     "cabin": 1.0,
     "checked_bags": 1.0,
     "flex_days": 1.0,
     "alt_dates": 0.9166666666666666,
     "via": 1.0
   },
-  "overall_field_accuracy": 0.9807692307692307,
+  "overall_field_accuracy": 0.9871794871794872,
   "recall_on_stated_fields": {
     "origin": 1.0,
     "destination": 1.0,
@@ -36,7 +36,7 @@
     "alt_dates": null,
     "via": null
   },
-  "seconds": 94.9,
+  "seconds": 95.4,
   "llm_errors_excluded": 0,
   "failures": [
     {
@@ -52,17 +52,6 @@
           "got": [
             "2027-01-01"
           ]
-        }
-      },
-      "used": "llm"
-    },
-    {
-      "id": 106,
-      "message": "not emirates pls, dubai-london 20 dec",
-      "wrong": {
-        "airline": {
-          "expected": null,
-          "got": "EK"
         }
       },
       "used": "llm"

@@ -8,24 +8,25 @@ The *heldout* set (12 messy messages: typos, Hinglish, negations, vague dates) w
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | origin | 100% | 100% | 100% | 100% | 100% | 92% | 100% | 100% | 92% | 100% | 100% | 100% |
 | destination | 100% | 100% | 100% | 100% | 100% | 92% | 100% | 100% | 92% | 100% | 87% | 100% |
-| depart_date | 98% | 95% | 98% | 92% | 92% | 83% | 100% | 92% | 100% | 87% | 100% | 100% |
+| depart_date | 95% | 92% | 98% | 92% | 92% | 83% | 100% | 92% | 100% | 100% | 100% | 100% |
 | max_price | 100% | 100% | 100% | 100% | 100% | 100% | 92% | 92% | 100% | 100% | 100% | 100% |
 | currency | 100% | 100% | 100% | 100% | 100% | 100% | 92% | 92% | 100% | 100% | 100% | 100% |
 | time_of_day | 95% | 95% | 100% | 100% | 100% | 83% | 100% | 100% | 100% | 100% | 100% | 100% |
 | max_stops | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
-| airline | 100% | 100% | 100% | 92% | 92% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| airline | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
 | cabin | 100% | 98% | 100% | 100% | 92% | 100% | 100% | 92% | 100% | 100% | 100% | 100% |
 | checked_bags | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
 | flex_days | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
-| alt_dates | 100% | 98% | 100% | 92% | 92% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| alt_dates | 98% | 95% | 100% | 92% | 92% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
 | via | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 93% | 100% |
-| **all fields** | **99.4%** | **98.8%** | **99.8%** | **98.1%** | **97.4%** | **96.2%** | **98.7%** | **97.4%** | **98.7%** | **99.0%** | **98.5%** | **100.0%** |
-| **exact match (whole query)** | **92%** | **88%** | **98%** | **83%** | **75%** | **58%** | **92%** | **83%** | **92%** | **87%** | **87%** | **100%** |
+| **all fields** | **99.0%** | **98.5%** | **99.8%** | **98.7%** | **98.1%** | **96.2%** | **98.7%** | **97.4%** | **98.7%** | **100.0%** | **98.5%** | **100.0%** |
+| **exact match (whole query)** | **90%** | **85%** | **98%** | **92%** | **83%** | **58%** | **92%** | **83%** | **92%** | **100%** | **87%** | **100%** |
 | messages scored | 40 | 40 | 40 | 12 | 12 | 12 | 12 | 12 | 12 | 15 | 15 | 15 |
 
 ## Misses: gemini / queries
 
 - #14 “Need to reach Karachi from Dubai by tonight”: time_of_day: expected `night`, got `None`
+- #19 “Kochi to Abu Dhabi next week, air india express, up to 10k INR”: depart_date: expected `2026-12-13`, got `2026-12-11`; alt_dates: expected `None`, got `['2026-12-12', '2026-12-13']`
 - #31 “Abu Dhabi to London on Sunday, business, 1 stop is fine”: depart_date: expected `2026-12-13`, got `2026-12-06`
 - #39 “Flight from Doha to Delhi on Friday the 18th, late evening”: time_of_day: expected `evening`, got `night`
 
@@ -34,6 +35,7 @@ The *heldout* set (12 messy messages: typos, Hinglish, negations, vague dates) w
 - #5 “Sharjah to Kochi this weekend”: depart_date: expected `2026-12-12`, got `2026-12-11`; alt_dates: expected `None`, got `['2026-12-12', '2026-12-13']`
 - #8 “DXB to LHR dec 22 premium economy”: cabin: expected `premium_economy`, got `None`
 - #14 “Need to reach Karachi from Dubai by tonight”: time_of_day: expected `night`, got `None`
+- #19 “Kochi to Abu Dhabi next week, air india express, up to 10k INR”: depart_date: expected `2026-12-13`, got `2026-12-11`; alt_dates: expected `None`, got `['2026-12-12', '2026-12-13']`
 - #31 “Abu Dhabi to London on Sunday, business, 1 stop is fine”: depart_date: expected `2026-12-13`, got `2026-12-06`
 - #39 “Flight from Doha to Delhi on Friday the 18th, late evening”: time_of_day: expected `evening`, got `night`
 
@@ -44,12 +46,10 @@ The *heldout* set (12 messy messages: typos, Hinglish, negations, vague dates) w
 ## Misses: gemini / heldout
 
 - #105 “Abu Dhabi to Kochi around new year, under 1k AED”: depart_date: expected `2027-01-01`, got `2026-12-31`; alt_dates: expected `None`, got `['2027-01-01']`
-- #106 “not emirates pls, dubai-london 20 dec”: airline: expected `None`, got `EK`
 
 ## Misses: gemini-raw / heldout
 
 - #105 “Abu Dhabi to Kochi around new year, under 1k AED”: depart_date: expected `2027-01-01`, got `2026-12-31`; alt_dates: expected `None`, got `['2027-01-01']`
-- #106 “not emirates pls, dubai-london 20 dec”: airline: expected `None`, got `EK`
 - #112 “returning to dubai from london on jan 4th, premium eco”: cabin: expected `premium_economy`, got `None`
 
 ## Misses: rules / heldout
@@ -75,8 +75,7 @@ The *heldout* set (12 messy messages: typos, Hinglish, negations, vague dates) w
 
 ## Misses: gemini / newfeatures
 
-- #304 “Mumbai to Dubai on 5th febrari”: depart_date: expected `2027-02-05`, got `2027-01-05`
-- #314 “Dubai to Kochi in febrari, on the 12th”: depart_date: expected `2027-02-12`, got `2026-12-12`
+None.
 
 ## Misses: gemini-raw / newfeatures
 

@@ -36,7 +36,7 @@
     "alt_dates": 1.0,
     "via": null
   },
-  "seconds": 96.0,
+  "seconds": 0.2,
   "llm_errors_excluded": 0,
   "failures": [
     {

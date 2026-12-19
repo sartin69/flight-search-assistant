@@ -4,11 +4,11 @@
   "model": "gemini-3.5-flash-lite",
   "reference_date": "2026-12-06",
   "n": 40,
-  "exact_match": 0.925,
+  "exact_match": 0.9,
   "field_accuracy": {
     "origin": 1.0,
     "destination": 1.0,
-    "depart_date": 0.975,
+    "depart_date": 0.95,
     "max_price": 1.0,
     "currency": 1.0,
     "time_of_day": 0.95,
@@ -17,14 +17,14 @@
     "cabin": 1.0,
     "checked_bags": 1.0,
     "flex_days": 1.0,
-    "alt_dates": 1.0,
+    "alt_dates": 0.975,
     "via": 1.0
   },
-  "overall_field_accuracy": 0.9942307692307693,
+  "overall_field_accuracy": 0.9903846153846154,
   "recall_on_stated_fields": {
     "origin": 1.0,
     "destination": 1.0,
-    "depart_date": 0.9743589743589743,
+    "depart_date": 0.9487179487179487,
     "max_price": 1.0,
     "currency": 1.0,
     "time_of_day": 0.875,
@@ -36,7 +36,7 @@
     "alt_dates": null,
     "via": null
   },
-  "seconds": 316.8,
+  "seconds": 318.0,
   "llm_errors_excluded": 0,
   "failures": [
     {
@@ -46,6 +46,24 @@
         "time_of_day": {
           "expected": "night",
           "got": null
+        }
+      },
+      "used": "llm"
+    },
+    {
+      "id": 19,
+      "message": "Kochi to Abu Dhabi next week, air india express, up to 10k INR",
+      "wrong": {
+        "depart_date": {
+          "expected": "2026-12-13",
+          "got": "2026-12-11"
+        },
+        "alt_dates": {
+          "expected": null,
+          "got": [
+            "2026-12-12",
+            "2026-12-13"
+          ]
         }
       },
       "used": "llm"
