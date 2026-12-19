@@ -21,7 +21,7 @@ from app.dialog import Assistant
 from app.extraction import Extractor
 from app.flights.search import search
 from app.models import FlightQuery, FlightResult
-from app import meta_whatsapp
+from app import meta_whatsapp, telegram
 from app.whatsapp import twiml, valid_signature
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -33,6 +33,8 @@ extractor = Extractor()
 provider = build_provider()
 assistant = Assistant(extractor, provider, get_crm())
 meta = meta_whatsapp.MetaResponder(lambda user, text: assistant.handle(user, text).text)
+tg = meta_whatsapp.MetaResponder(lambda user, text: assistant.handle(f"tg:{user}", text).text,
+                                 send=lambda chat, body: telegram.send_text(chat, body))
 
 
 class ChatIn(BaseModel):
@@ -122,6 +124,23 @@ async def meta_webhook(request: Request, background: BackgroundTasks):
         if meta.first_time(message_id):
             background.add_task(meta.respond, sender, text)
     return {"status": "ok"}   # answer at once; the reply goes out through Meta's API
+
+
+@app.post("/webhook/telegram")
+async def telegram_webhook(request: Request, background: BackgroundTasks):
+    if not telegram.valid_secret(request.headers.get("X-Telegram-Bot-Api-Secret-Token")):
+        raise HTTPException(403, "invalid Telegram secret")
+    if not telegram.configured():
+        log.warning("Telegram update received but TELEGRAM_BOT_TOKEN is not set")
+        return {"ok": True}
+    try:
+        update = await request.json()
+    except ValueError:
+        raise HTTPException(400, "bad JSON")
+    msg = telegram.incoming_text(update)
+    if msg and tg.first_time(msg[0]):
+        background.add_task(tg.respond, msg[1], msg[2])
+    return {"ok": True}   # Telegram only needs a quick 200
 
 
 @app.get("/", response_class=HTMLResponse)
