@@ -83,6 +83,32 @@ Caveat: the same person wrote the parser and all the labels, so these numbers ar
 
 See **[what the bot understands, with examples](docs/what-the-bot-understands.md)** for every supported phrase and the known failure cases.
 
+## Where it still fails, and why
+
+**Understanding the message** (misses from the 19 Dec evaluation, Gemini + rule overrides, current prompt):
+
+| Message | Expected | Bot gives | Why |
+|---|---|---|---|
+| "Need to reach Karachi from Dubai by tonight" | night flight | no time filter | Gemini reads "by tonight" as a deadline, not a departure time, and the rule parser only knows "tonight" on its own. Missed in both runs. |
+| "Abu Dhabi to London on Sunday", sent on a Sunday | next Sunday (13 Dec) | today (6 Dec) | Gemini treats "on Sunday" said on a Sunday as today. The rule parser gets it right but doesn't override, because a weekday isn't counted as an unambiguous date. Missed in both runs. |
+| "…Friday the 18th, late evening" | evening | night | "Late evening" falls on the 21:00 boundary, and Gemini picks night. |
+| "Abu Dhabi to Kochi around new year" | 1 Jan | 31 Dec + 1 Jan | "Around" is vague, and no rule covers holidays. |
+| "Muscat to Kathmandu in a week, around 1200 AED" | no hard budget | max 1,200 AED | Debatable label: "around" isn't a limit, but the bot only has a maximum price. |
+| "Kochi to Abu Dhabi next week" | one date, 13 Dec | 11–13 Dec | Varies between runs: one Gemini run read "next week" as a range. |
+
+Gemini doesn't give the same answer every time, so on these small sets a score can move by one message between identical runs. Messages written by someone other than the author would probably score lower, because the author wrote both the parser and the labels.
+
+**Not supported at all:** return trips and passenger counts (every search is one-way for one adult), exact times ("after 6pm"), excluding an airline ("not Emirates" only works because nothing is filtered), airlines outside the 8 known ones, and currencies without a rate (yen).
+
+**Live flight results:**
+
+- **Connecting routes to small airports vary.** For routes with no direct flight, such as Dubai → Jodhpur, the bot can show a different top 3 than Google's site, and two identical searches a minute apart can differ. Google builds those results in stages and gives automated tools only the first, shorter batch, which changes between requests. Prices on these combinations also move by the minute. The bot fetches twice and merges the lists, and it always links to Google Flights and Skyscanner. It never disguises itself as a person. A SerpApi key returns Google's full list.
+- **Google limits rapid searches.** After a few searches close together, Google shows a "Verifying your request" page instead of results. The bot recognises it and asks the user to wait about a minute. Google doesn't publish the limit.
+- **Layover-city searches can come back empty.** "Via Mumbai" keeps only trips that stop there. If Google's short list has none, the bot says so and offers separate tickets through that city.
+- **Prices can change before booking.** The bot shows what Google listed at search time. The booking site's price is the one that counts.
+
+**Running:** the bot runs on a laptop, so it answers only while the laptop is on, awake and logged in. Telegram keeps messages for up to 24 hours while it's off. Conversations are kept in memory, so a restart forgets them.
+
 ## Quick start
 
 ```bash
