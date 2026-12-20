@@ -98,7 +98,7 @@ See **[what the bot understands, with examples](docs/what-the-bot-understands.md
 
 Gemini doesn't give the same answer every time, so on these small sets a score can move by one message between identical runs. Messages written by someone other than the author would probably score lower, because the author wrote both the parser and the labels.
 
-**Not supported at all:** return trips and passenger counts (every search is one-way for one adult), exact times ("after 6pm"), excluding an airline ("not Emirates" only works because nothing is filtered), airlines outside the 8 known ones, and currencies without a rate (yen).
+**Not supported at all:** return trips and passenger counts (every search is one-way for one adult), exact times ("after 6pm"), excluding an airline ("not Emirates" shows all airlines, Emirates included), airlines outside the 8 known ones, and currencies without a rate (yen).
 
 **Live flight results:**
 
