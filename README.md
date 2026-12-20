@@ -65,11 +65,13 @@ Whole message exactly right (field accuracy in brackets):
 |---|---:|---:|---:|---:|
 | Rule parser (offline, free) | 98% (99.8%) | 58% (96.2%) | 92% (98.7%) | 100% (100%) |
 | Gemini 3.5 Flash-Lite alone | 85% (98.5%) | 83% (98.1%) | 83% (97.4%) | 87% (98.5%) |
-| **Gemini + rule overrides (what the bot runs)** | **90% (99.0%)** | **92% (98.7%)** | **92% (98.7%)** | **100% (100%)** |
+| **Gemini + rule overrides (what the bot runs)** | **100% (100%)**\* | **92% (98.7%)** | **92% (98.7%)** | **100% (100%)** |
 
 Measured on 19 Dec, 13 fields, with the current prompt (which also asks for layover cities and date ranges). These are the numbers from one complete run, published as a whole. They aren't the best cell from several runs.
 
 **Gemini varies between runs.** Main and held-out were run twice from scratch with the same prompt. Main went from 37/40 to 36/40 ("next week" was read as a range of dates in the second run only). Held-out went from 10/12 to 11/12 ("not emirates" was read as Emirates in the first run only). So a difference of one message on these small sets is noise. With the earlier, shorter prompt (12 fields), the bot scored 98% / 92% / 92%. The main set has two misses that run didn't have: "by tonight" (no time read) and "on Sunday" said on a Sunday (read as today rather than next Sunday). They appeared in both runs, so they're probably real, though this doesn't show whether the prompt change caused them.
+
+\*Main set re-scored on 20 Dec from the same saved Gemini answers after those fixes (no new Gemini calls): 36/40 became 40/40. The fixes were written with these four misses in view, so expect less than 100% on new wording. Before the fix: 90% (99.0%).
 
 The first run of the new-features set showed 13/15 because of a bug in the evaluation script. It applied rule overrides before fixing month typos, while the bot fixes typos first. The script now calls the bot's own code, and the same cached Gemini answers score 15/15.
 
@@ -92,7 +94,7 @@ See **[what the bot understands, with examples](docs/what-the-bot-understands.md
 | "Abu Dhabi to Kochi around new year" | 1 Jan | 31 Dec + 1 Jan | "Around" is vague, and no rule covers holidays. |
 | "Muscat to Kathmandu in a week, around 1200 AED" | no hard budget | max 1,200 AED | Debatable label: "around" isn't a limit, but the bot only has a maximum price. |
 
-Fixed on 20 Dec, after the run above: "by tonight" (no time read), "on Sunday" said on a Sunday (read as today), "late evening" (read as night) and "next week" (read as a range). For a plain time-of-day word, a named weekday or "next week", the rule parser's value now replaces Gemini's, because it follows the labelled convention. Wording that needs judgement, like "before noon", stays with Gemini. On the cached Gemini answers this should fix all four main-set misses. It will be confirmed by the next re-score; the table above still shows the measured run.
+Fixed on 20 Dec: "by tonight" (no time read), "on Sunday" said on a Sunday (read as today), "late evening" (read as night) and "next week" (read as a range). For a plain time-of-day word, a named weekday or "next week", the rule parser's value now replaces Gemini's, because it follows the labelled convention. Wording that needs judgement, like "before noon", stays with Gemini.
 
 Gemini doesn't give the same answer every time, so on these small sets a score can move by one message between identical runs. Messages written by someone other than the author would probably score lower, because the author wrote both the parser and the labels.
 
