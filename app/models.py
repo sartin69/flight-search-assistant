@@ -47,6 +47,8 @@ class FlightQuery(BaseModel):
     # "Dubai to Mumbai to Jodhpur"). IATA code; matched by city, so any of
     # that city's airports counts.
     via: Optional[str] = Field(None, description="IATA code of the required layover city")
+    # Airlines to leave out ("no indigo, air india", "not emirates"). IATA codes.
+    exclude_airlines: Optional[list[str]] = Field(None, description="IATA codes of airlines to avoid")
 
     REQUIRED: ClassVar[tuple[str, ...]] = ("origin", "destination", "depart_date")
     MAX_DATES: ClassVar[int] = 7
@@ -81,8 +83,16 @@ class FlightQuery(BaseModel):
             for key in self.DATE_FIELDS:
                 data[key] = new[key]
         for key, value in new.items():
-            if value is not None:
+            if value is not None and key != "exclude_airlines":
                 data[key] = value
+        # "no indigo" then "no air india too" leaves out both; naming an airline you want
+        # ("emirates only") takes it off the list.
+        excluded = set(self.exclude_airlines or ()) | set(update.exclude_airlines or ())
+        if update.airline:
+            excluded.discard(update.airline)
+        if data["airline"] in excluded:
+            data["airline"] = None
+        data["exclude_airlines"] = sorted(excluded) or None
         return FlightQuery(**data)
 
 

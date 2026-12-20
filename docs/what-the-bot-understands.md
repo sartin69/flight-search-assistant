@@ -18,6 +18,7 @@ Examples below assume today is **Sunday 6 Dec 2026**. "Rules" results were produ
 | **Time of day** | morning 05–12, afternoon 12–17, evening 17–21 ("after work"), night 21–05 ("red-eye", "overnight", "tonight") | "wednesday red-eye" → night<br>"after work" → evening |
 | **Stops** | "direct", "non-stop", "no layovers" → 0; "one stop ok" → ≤ 1; "two stops" → ≤ 2 | "no layovers" → direct only |
 | **Airline** | Emirates, flydubai, Etihad, Air Arabia, IndiGo, Air India, Air India Express, Qatar Airways | "air india express" → IX only |
+| **Leave airlines out** | "no indigo, air india", "not emirates pls", "avoid flydubai or air arabia", "indigo not allowed", "anything but Air India" | Hides every trip with a flight on those airlines, on any leg. "no air india" does not hide Air India Express. Follow-ups add up ("no indigo", then "no air india either") |
 | **Cabin** | economy, premium economy, business, first class | "business class" → business |
 | **Layover city** | "via Mumbai", "through Delhi", "layover in Mumbai", "Mumbai layover", "stop in Muscat", "Doha stopover", or three cities in a row: "Dubai to Mumbai to Jodhpur" (the middle one is the layover). Only trips that connect in that city are shown (any of its airports counts). If none do, the bot says so and offers separate tickets through that city. | "Dubai to Mumbai to Jodhpur" → DXB → JDH via BOM |
 | **Checked bag** | "checked / check-in bag", "with luggage", "20kg" | "with a checkin bag" → 1 bag (reply warns if Google can't confirm the bag fee) |
@@ -38,11 +39,11 @@ The bot remembers each person's search, so a follow-up only changes what it ment
 | "after 2 days", "3 days later", "2 days earlier" (as a follow-up) | Counts from the date you asked for: "26 dec" → "day after" → "after 2 days" gives 28 Dec (a new request like "Dubai to Mumbai after 2 days" still counts from today) |
 | "till 7th january", "until the 9th", "up to 10 jan" | Searches every day from the date already asked for up to that day (at most 7). "change to 12 jan" still means just 12 Jan. |
 | "via Delhi" | Adds a layover city. "any route" removes it; "direct only" replaces it. |
-| "any time", "stops are fine", "any airline", "no budget" | Removes that filter |
+| "any time", "stops are fine", "any airline", "no budget" | Removes that filter ("any airline" also brings back airlines you left out) |
 | "Doha to Delhi tomorrow" (a full route, new or the same one again) | Starts a fresh search: filters from the earlier search don't carry over |
 | "show filters" or the **Filters** button | Lists the filters in use with tap buttons: − removes one, + adds one (morning/afternoon/evening/night, direct only, business class, checked bag), and *Clear all filters* removes them all. Each tap searches again. Telegram and the browser chat show the buttons. |
 | "remove the afternoon filter" | Removes just that filter |
-| "clear filters", "drop all filters", "reset filters", "no filters" | Removes every filter (time, stops, layover city, airline, budget, cabin, bags) and searches the same route and date again |
+| "clear filters", "drop all filters", "reset filters", "no filters" | Removes every filter (time, stops, layover city, airline, airlines left out, budget, cabin, bags) and searches the same route and date again |
 | "1", "option 2", "second one", "book 3" | Picks a flight, saves a lead, sends the booking link |
 | "separate tickets", "self transfer" | Also looks for two separate tickets through a hub (one date only) |
 | "new search", "reset" | Clears everything |
@@ -86,4 +87,4 @@ Misspelt months next to a day number or after "in / till / from" ("5th febrari",
 | "Dubai to Mumbai on Lufthansa" | Airlines outside the 8 above are ignored, so all airlines are shown |
 | "under 500 yen" | Unsupported currency: budget not applied, and the reply says so |
 
-Return trips, passenger count and excluding an airline are the most useful features to add next.
+Return trips and passenger count are the most useful features to add next.

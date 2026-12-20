@@ -127,7 +127,7 @@ _CLEAR_FILTERS = (r"\b((drop|remove|clear|reset|delete|cancel|undo|no|without|ig
 
 
 _ONE_FILTER = [(r"morning|afternoon|evening|night|time", "time_of_day"), (r"direct|stops?|non ?stop", "max_stops"),
-               (r"budget|price", "max_price"), (r"airline", "airline"), (r"layover|via|route", "via"),
+               (r"budget|price", "max_price"), (r"exclu|avoid|blocked", "exclude_airlines"), (r"airline", "airline"), (r"layover|via|route", "via"),
                (r"cabin|class|business|premium|first", "cabin"), (r"bags?|baggage|luggage", "checked_bags")]
 
 
@@ -155,6 +155,11 @@ def fix_typos(text: str) -> str:
         close = difflib.get_close_matches(word, COMMAND_WORDS, n=1, cutoff=0.8)
         return close[0] if close else word
     return re.sub(r"[a-z]+", fix, text)
+
+
+def _airline_names(codes: list[str]) -> str:
+    names = [AIRLINES.get(c, {}).get("name", c) for c in codes]
+    return ", ".join(names[:-1]) + " or " + names[-1] if len(names) > 1 else names[0]
 
 
 def _is(text: str, pattern: str) -> bool:
@@ -305,8 +310,8 @@ class Assistant:
         if q.via and _is(text, r"\b(any (route|layover|connection|stop)|any city|remove (the )?(via|layover)|"
                                  r"(layover|connection|route) doesn'?t matter|without (the )?(via|layover city))\b"):
             q.via, changed = None, True
-        if _is(text, r"\b(any airline|other airlines?|doesn'?t matter which airline)\b"):
-            q.airline, changed = None, True
+        if _is(text, r"\b(any airline|other airlines?|doesn'?t matter which airline|all airlines)\b"):
+            q.airline, q.exclude_airlines, changed = None, None, True
         if _is(text, r"\b(no budget|any price|price doesn'?t matter|remove (the )?budget)\b"):
             q.max_price, changed = None, True
         shift = _date_shift(text) if q.depart_date else None
@@ -402,7 +407,7 @@ class Assistant:
                 return (f"None of the {total} flight(s) I found stop in {place_label(q.via)}. "
                         "Reply *any route* to see them anyway, or try another date.")
         relax = [("time_of_day", "any time"), ("max_stops", "1 stop is fine"),
-                 ("airline", "any airline"), ("max_price", "no budget")]
+                 ("airline", "any airline"), ("exclude_airlines", "any airline"), ("max_price", "no budget")]
         for fieldname, phrase in relax:
             if getattr(q, fieldname) is None:
                 continue
@@ -412,7 +417,8 @@ class Assistant:
             except ProviderError:
                 break
             if total:
-                return (f"No flights match all of that. Dropping the {fieldname.replace('_', ' ')} filter "
+                label = "airlines you left out" if fieldname == "exclude_airlines" else fieldname.replace('_', ' ')
+                return (f"No flights match all of that. Dropping the {label} filter "
                         f"gives {total} option(s). Reply *{phrase}* to see them, or change the date.")
         # Google often doesn't list small-airport routes (e.g. Jodhpur to Dublin) in the page the bot
         # reads straight away, even though its full site finds them a few seconds later.
@@ -453,6 +459,8 @@ class Assistant:
             minus.append((f"− Via {city_name(q.via)}", "remove the layover filter"))
         if q.airline:
             minus.append((f"− {AIRLINES.get(q.airline, {}).get('name', q.airline)} only", "remove the airline filter"))
+        if q.exclude_airlines:
+            minus.append((f"− Not {_airline_names(q.exclude_airlines)}", "remove the excluded airlines filter"))
         if q.max_price is not None:
             minus.append((f"− Under {q.max_price:,.0f} {q.currency or 'AED'}", "remove the budget filter"))
         if q.cabin and q.cabin != Cabin.economy:
@@ -486,6 +494,8 @@ class Assistant:
             out.append(f"layover in {place_label(q.via)}")
         if q.airline:
             out.append(AIRLINES.get(q.airline, {}).get("name", q.airline) + " only")
+        if q.exclude_airlines:
+            out.append("not " + _airline_names(q.exclude_airlines))
         if q.max_price is not None:
             out.append(f"under {q.max_price:,.0f} {q.currency or 'AED'}")
         if q.cabin and q.cabin != Cabin.economy:

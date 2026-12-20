@@ -43,10 +43,12 @@ SCHEMA = {
         "alt_dates": {"type": ["array", "null"], "items": {"type": "string"},
                       "description": "other acceptable dates, YYYY-MM-DD"},
         "via": {**_NULLABLE_STR, "description": "IATA code of the city the trip must connect in"},
+        "exclude_airlines": {"type": ["array", "null"], "items": {"type": "string"},
+                             "description": "IATA codes of airlines the customer does not want"},
     },
     "required": ["origin", "destination", "depart_date", "max_price", "currency",
                  "time_of_day", "max_stops", "airline", "cabin", "checked_bags",
-                 "flex_days", "alt_dates", "via"],
+                 "flex_days", "alt_dates", "via", "exclude_airlines"],
     "additionalProperties": False,
 }
 
@@ -60,7 +62,8 @@ Rules:
 - max_price: the upper budget as a number; "15k" is 15000. currency: ISO code such as AED, INR, USD, EUR, GBP, SAR, QAR; default AED when a budget has no currency.
 - time_of_day: morning 05-12, afternoon 12-17, evening 17-21, night 21-05 (red-eye = night).
 - max_stops: 0 for direct/non-stop, 1 for "one stop is fine", etc.
-- airline: IATA code. Known airlines: {airlines}.
+- airline: IATA code of the one airline the customer wants ("emirates only"). Known airlines: {airlines}.
+- exclude_airlines: IATA codes of airlines the customer does NOT want ("no indigo, air india" -> ["6E", "AI"]; "not emirates", "avoid flydubai", "anything but Air India"). Never put an excluded airline in airline. Otherwise null.
 - cabin: only if the message names a cabin.
 - checked_bags: number of checked (check-in) bags the price must include, if the message asks for any.
 - Several acceptable dates: depart_date is the earliest; list the others in alt_dates ("12, 14 or 16 jan" -> depart_date 12 Jan, alt_dates [14 Jan, 16 Jan]; "20-22 dec" -> 20 Dec plus [21 Dec, 22 Dec]; "friday or saturday" likewise).
@@ -88,7 +91,7 @@ def build_system_prompt(today: date, awaiting: Optional[str]) -> str:
     )
 
 
-PROMPT_VERSION = 5  # bump when SYSTEM changes, so eval caches don't mix prompt versions
+PROMPT_VERSION = 6  # bump when SYSTEM changes, so eval caches don't mix prompt versions
 
 METRO_CODES = {"LON": "LHR", "NYC": "JFK", "PAR": "CDG", "TYO": "HND", "MIL": "MXP", "ROM": "FCO",
                "MOW": "SVO", "WAS": "IAD", "CHI": "ORD", "BJS": "PEK", "SEL": "ICN", "OSA": "KIX",
@@ -151,6 +154,11 @@ def to_query(data: dict) -> FlightQuery:
         data["via"] = None
     airline = (data.get("airline") or "").upper()
     data["airline"] = airline if airline in AIRLINES else None
+    excluded = data.get("exclude_airlines") if isinstance(data.get("exclude_airlines"), list) else []
+    excluded = sorted({c for c in map(_airline_code, excluded) if c})
+    data["exclude_airlines"] = excluded or None
+    if data["airline"] in excluded:
+        data["airline"] = None
     if data.get("currency"):
         data["currency"] = str(data["currency"]).upper()
     if data.get("max_price") is not None and data.get("currency") is None:
@@ -160,6 +168,15 @@ def to_query(data: dict) -> FlightQuery:
         if data.get(key) not in allowed:
             data[key] = None
     return FlightQuery(**data)
+
+
+def _airline_code(value) -> Optional[str]:
+    """IATA code or airline name ("IndiGo", "air india") -> known IATA code."""
+    text = str(value or "").strip()
+    if text.upper() in AIRLINES:
+        return text.upper()
+    low = fold(text)
+    return next((c for c, i in AIRLINES.items() if low == i["name"].lower() or low in i["aliases"]), None)
 
 
 class OpenAICompatExtractor:

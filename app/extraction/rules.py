@@ -76,7 +76,13 @@ def _find_aliases(text: str, aliases: list[tuple[str, str]], taken: list[tuple[i
     return sorted(hits)
 
 
-_NEGATED = re.compile(r"\b(no|not|except|avoid|without|other than|anything but)\s+$")
+_NEGATED = re.compile(r"\b(no|not|except|excluding|exclude|avoid|avoiding|without|other than|anything but|but not|"
+                      r"skip|never|nothing on|don'?t want|dont want|do not want|hate)\s+"
+                      r"((on|with|by|any|the|flying|fly|flights? (on|with|by))\s+){0,2}$")
+# The gap between two airlines in one list: "indigo, air india", "indigo or air india", "indigo/emirates".
+_LIST_GAP = re.compile(r"\s*(,|/|&|\band\b|\bor\b|\bnor\b)?\s*(,|\band\b|\bor\b)?\s*")
+# "indigo not allowed", "emirates is a no", "air india pls no".
+_NEGATED_AFTER = re.compile(r"\s*(is |are )?(not (allowed|ok|okay|please|pls)|is a no|pls no|please no|no thanks)\b")
 _CUE = re.compile(r"(from|out of|leaving|departing|depart|ex|to|for|towards|into|reach|in|at|via|through|thru|"
                   r"arriving in|arrive in|landing in|se|-|–|→|->|>)\s+$")
 _TOKEN = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
@@ -435,8 +441,16 @@ def extract(message: str, today: date) -> RuleExtraction:
     original = " " + message.replace("’", "'") + " "
     text = fold(original)
     taken: list[tuple[int, int]] = []
-    airline_hits = [h for h in _find_aliases(text, AIRLINE_ALIASES, taken)
-                    if not _NEGATED.search(text[max(0, h[0] - 15):h[0]])]
+    airline_hits, excluded, prev = [], [], None
+    for hit in _find_aliases(text, AIRLINE_ALIASES, taken):
+        # "no indigo, air india or spicejet": one "no" covers the whole list after it.
+        in_list = prev in excluded and _LIST_GAP.fullmatch(text[prev[1]:hit[0]])
+        if in_list or _NEGATED.search(text[max(0, hit[0] - 30):hit[0]]) or \
+                _NEGATED_AFTER.match(text[hit[1]:hit[1] + 25]):
+            excluded.append(hit)
+        else:
+            airline_hits.append(hit)
+        prev = hit
     city_hits = _find_airports(original, text, taken)
     origin, destination, via, unassigned = _assign_cities(text, city_hits)
     max_price, currency = _parse_budget(text)
@@ -449,6 +463,8 @@ def extract(message: str, today: date) -> RuleExtraction:
         explicit.add("time_of_day")
     if currency and _CURRENCY_STATED.search(text):
         explicit.add("currency")
+    if excluded:
+        explicit |= {"exclude_airlines", "airline"}
     if via:
         # "via X" / "A to X to B" is unambiguous; an LLM tends to make X the destination.
         explicit |= {"via"} | ({"origin", "destination"} if origin and destination else set())
@@ -466,5 +482,6 @@ def extract(message: str, today: date) -> RuleExtraction:
         cabin=_parse_cabin(text),
         checked_bags=_parse_bags(text),
         via=via,
+        exclude_airlines=sorted({h[2] for h in excluded}) or None,
     )
     return RuleExtraction(query=query, unassigned_cities=unassigned, explicit=explicit)

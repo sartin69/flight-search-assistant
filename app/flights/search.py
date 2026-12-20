@@ -53,7 +53,18 @@ def matches(flight: Flight, q: FlightQuery) -> bool:
         return False
     if q.via is not None and not connects_in(flight, q.via):
         return False
+    if q.exclude_airlines and flies_with(flight, set(q.exclude_airlines)):
+        return False
     return True
+
+
+def flies_with(flight: Flight, codes: set[str]) -> bool:
+    """True if any flight of the trip is sold by one of these airlines."""
+    from app.airports import AIRLINES
+    if flight.airline in codes or any(leg.carrier in codes for leg in flight.legs):
+        return True
+    names = {AIRLINES[c]["name"].lower() for c in codes if c in AIRLINES}
+    return any(n.strip().lower() in names for n in flight.airline_name.split("+"))
 
 
 def rank_key(flight: Flight, sort: str):

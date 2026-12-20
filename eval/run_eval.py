@@ -23,7 +23,8 @@ load_dotenv()
 HERE = Path(__file__).parent
 TODAY = date(2026, 12, 6)
 FIELDS = ["origin", "destination", "depart_date", "max_price", "currency",
-          "time_of_day", "max_stops", "airline", "cabin", "checked_bags", "flex_days", "alt_dates", "via"]
+          "time_of_day", "max_stops", "airline", "cabin", "checked_bags", "flex_days", "alt_dates", "via",
+          "exclude_airlines"]
 
 
 def normalise(query) -> dict:

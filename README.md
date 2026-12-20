@@ -46,7 +46,7 @@ Telegram and the browser chat are the live channels. The code also has WhatsApp 
 1. **Extract.** The message becomes a `FlightQuery` with origin, destination, date (or several: "12 jan ± 2 days", "20-22 dec", "12, 14 or 16 jan"), budget and currency, time of day, stops, airline, cabin and checked bags. Places can be any of about 7,600 airports worldwide, named by city ("São Paulo"), airport ("Heathrow") or code ("JFK"). The default extractor is an offline rule parser that needs no key and no cost. An LLM extractor can be switched on, and the rule parser takes over whenever the LLM call fails.
 2. **Ask.** If origin, destination or date is missing, the bot asks one follow-up question at a time.
 3. **Search.** The provider chain tries live Google Flights results first, then SerpApi if you've configured a key. **The bot only ever shows live results.** If no live source answers, it says so and never makes up flights. Filters and ranking are the same whichever source answers. With flexible dates it searches each date (up to 7, several at once) and ranks them together. A 3-date and a 5-date search each took about 6 seconds on live Google Flights.
-4. **Reply and refine.** The bot sends the top 3 matches and accepts follow-ups: *cheaper*, *faster*, *evening instead*, *earlier/later*, *any time*, *direct only*, *1 stop is fine*, *day after/before*, *any airline*, *separate tickets*, or a new route. If nothing matches, it says which filter to drop. Results show total trip time and each layover ("Layover 3h30 in London Heathrow (LHR)").
+4. **Reply and refine.** The bot sends the top 3 matches and accepts follow-ups: *cheaper*, *faster*, *evening instead*, *earlier/later*, *any time*, *direct only*, *1 stop is fine*, *day after/before*, *no indigo*, *any airline*, *separate tickets*, or a new route. If nothing matches, it says which filter to drop. Results show total trip time and each layover ("Layover 3h30 in London Heathrow (LHR)").
    *Separate tickets* (off by default, one date at a time) also searches origin → hub and hub → destination for up to 3 hubs on the way and shows a pair of separate tickets only when it beats the cheapest normal ticket, with a warning that a missed connection isn't protected.
 5. **Details and capture.** Replying `1`-`3` shows that flight: each leg with times, aircraft and legroom, layovers, total trip and time in the air, a link to Google's page for that exact flight (every website's price), the airline's official baggage page (from Google) and fare/refund page (hand-checked list for 8 airlines). With `SERPAPI_API_KEY` set it adds the cheapest website with its link, bags on that fare, refund notes and Google's low/typical/high price check (2 SerpApi searches per pick). It also saves a lead: a HubSpot contact and deal, or a local JSON line if HubSpot isn't set up.
 
@@ -94,11 +94,13 @@ See **[what the bot understands, with examples](docs/what-the-bot-understands.md
 | "Abu Dhabi to Kochi around new year" | 1 Jan | 31 Dec + 1 Jan | "Around" is vague, and no rule covers holidays. |
 | "Muscat to Kathmandu in a week, around 1200 AED" | no hard budget | max 1,200 AED | Debatable label: "around" isn't a limit, but the bot only has a maximum price. |
 
+Added on 20 Dec: leaving airlines out. "no indigo, air india" or "not emirates pls" hides every trip with a flight on those airlines (any leg counts). The rule parser decides this, because Gemini sometimes read "not emirates" as wanting Emirates. Gemini's saved answers predate this field, so the Gemini columns show n/a for it.
+
 Fixed on 20 Dec: "by tonight" (no time read), "on Sunday" said on a Sunday (read as today), "late evening" (read as night) and "next week" (read as a range). For a plain time-of-day word, a named weekday or "next week", the rule parser's value now replaces Gemini's, because it follows the labelled convention. Wording that needs judgement, like "before noon", stays with Gemini.
 
 Gemini doesn't give the same answer every time, so on these small sets a score can move by one message between identical runs. Messages written by someone other than the author would probably score lower, because the author wrote both the parser and the labels.
 
-**Not supported at all:** return trips and passenger counts (every search is one-way for one adult), exact times ("after 6pm"), excluding an airline ("not Emirates" shows all airlines, Emirates included), airlines outside the 8 known ones, and currencies without a rate (yen).
+**Not supported at all:** return trips and passenger counts (every search is one-way for one adult), exact times ("after 6pm"), airlines outside the 8 known ones, and currencies without a rate (yen).
 
 **Live flight results:**
 

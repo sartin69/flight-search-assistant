@@ -18,9 +18,10 @@
     "checked_bags": 1.0,
     "flex_days": 1.0,
     "alt_dates": 1.0,
-    "via": 1.0
+    "via": 1.0,
+    "exclude_airlines": 1.0
   },
-  "overall_field_accuracy": 0.9980769230769231,
+  "overall_field_accuracy": 0.9982142857142857,
   "recall_on_stated_fields": {
     "origin": 1.0,
     "destination": 1.0,
@@ -34,7 +35,8 @@
     "checked_bags": null,
     "flex_days": null,
     "alt_dates": null,
-    "via": null
+    "via": null,
+    "exclude_airlines": null
   },
   "seconds": 0.2,
   "llm_errors_excluded": null,
