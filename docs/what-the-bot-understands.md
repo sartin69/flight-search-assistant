@@ -64,7 +64,7 @@ Misspelt months next to a day number or after "in / till / from" ("5th febrari",
 
 ## 4. Where it fails
 
-**Rules override Gemini where the wording is unambiguous.** A written date ("3/2", "12 jan"), a date list or range, "± N days", a named cabin ("premium eco"), a currency ("SAR", "€") and a bag count come from the rule parser even when Gemini is on. That fixed Gemini's misses on "premium economy" (3 messages), "3/2" read as 2 March, and "this weekend" read as Friday.
+**Rules override Gemini where the wording is unambiguous.** A written date ("3/2", "12 jan"), a date list or range, "± N days", a named weekday or "next week", a plain time-of-day word ("tonight", "late evening"; not "before noon"), a layover city, a named cabin ("premium eco"), a currency ("SAR", "€") and a bag count come from the rule parser even when Gemini is on. That fixed Gemini's misses on "premium economy" (3 messages), "3/2" read as 2 March, and "this weekend" read as Friday.
 
 **Remaining misses with Gemini + overrides:** see [Where it still fails, and why](../README.md#where-it-still-fails-and-why) in the README (19 Dec evaluation, 79 messages, current prompt).
 

@@ -327,11 +327,13 @@ def _parse_date(text: str, today: date) -> DateInfo:
             # "this Friday" on a Friday means today.
             names = re.findall(rf"\b({weekday_names})\b", m[2])
             dates = sorted({_next_weekday(today, WEEKDAYS[n], strictly_after=m[1] != "this") for n in names})
-            info.explicit = len(dates) > 1
+            # A named weekday follows a fixed convention ("Sunday" said on a Sunday = next Sunday);
+            # Gemini sometimes reads it as today, so the rule value wins.
+            info.explicit = True
         elif re.search(r"\b(this|the)\s+weekend\b", text):
             dates, info.explicit = [_next_weekday(today, 5, strictly_after=False)], True
         elif re.search(r"\bnext week\b", text):
-            dates = [today + timedelta(days=7)]
+            dates, info.explicit = [today + timedelta(days=7)], True   # one date, not a range
 
     if dates:
         info.depart, info.alts = dates[0], dates[1:]
@@ -369,6 +371,14 @@ def _parse_budget(text: str) -> tuple[Optional[float], Optional[str]]:
             continue  # likely a date or passenger count
         return amount, cur or "AED"
     return None, None
+
+
+def _time_is_clear(text: str) -> bool:
+    """A plain time-of-day word ("tonight", "by tonight", "late evening", "red-eye") the LLM can
+    misread. Not "noon"/"midday" or "before/after ...", where the wording needs judgement."""
+    if re.search(r"\b(noon|midday|before|after)\b", text):
+        return False
+    return bool(re.search(r"\b(tonight|red[- ]?eye|overnight|midnight|morning|afternoon|evening|night)\b", text))
 
 
 def _parse_time_of_day(text: str) -> Optional[TimeOfDay]:
@@ -435,6 +445,8 @@ def extract(message: str, today: date) -> RuleExtraction:
                                                           ("checked_bags", _parse_bags(text))) if v is not None}
     if when.explicit:
         explicit |= {"depart_date", "flex_days", "alt_dates"}
+    if _parse_time_of_day(text) is not None and _time_is_clear(text):
+        explicit.add("time_of_day")
     if currency and _CURRENCY_STATED.search(text):
         explicit.add("currency")
     if via:

@@ -334,3 +334,28 @@ def test_eval_combines_like_the_bot():
     assert combine(gemini, "Mumbai to Dubai on 5th febrari", TODAY).depart_date == date(2027, 2, 5)
     gemini = FlightQuery(origin="DXB", destination="COK", depart_date=date(2027, 2, 12))
     assert combine(gemini, "Dubai to Kochi in febrari, on the 12th", TODAY).depart_date == date(2027, 2, 12)
+
+
+# ---- rule values win over the LLM on clear time words and weekdays (19 Dec eval misses) ----
+
+@pytest.mark.parametrize("message, gemini, field, expected", [
+    ("Need to reach Karachi from Dubai by tonight", {"time_of_day": None}, "time_of_day", "night"),
+    ("Flight from Doha to Delhi on Friday the 18th, late evening", {"time_of_day": "night"}, "time_of_day", "evening"),
+    ("Abu Dhabi to London on Sunday, business", {"depart_date": date(2026, 12, 6)}, "depart_date", date(2026, 12, 13)),
+    ("Kochi to Abu Dhabi next week", {"depart_date": date(2026, 12, 11),
+                                      "alt_dates": [date(2026, 12, 12), date(2026, 12, 13)]}, "depart_date", date(2026, 12, 13)),
+])
+def test_rules_fix_known_gemini_misses(message, gemini, field, expected):
+    from app.extraction import combine
+    q = combine(FlightQuery(**gemini), message, TODAY)
+    got = getattr(q, field)
+    assert (got.value if hasattr(got, "value") else got) == expected
+    if field == "depart_date":
+        assert not q.alt_dates
+
+
+def test_gemini_keeps_judgement_calls():
+    """'before noon' needs judgement: the rules read 'noon' as afternoon, so Gemini's morning stays."""
+    from app.extraction import combine
+    q = combine(FlightQuery(time_of_day="morning"), "Hyderabad to Dubai leaving before noon on the 14th", TODAY)
+    assert q.time_of_day.value == "morning"

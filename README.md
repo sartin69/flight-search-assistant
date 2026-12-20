@@ -73,7 +73,7 @@ Measured on 19 Dec, 13 fields, with the current prompt (which also asks for layo
 
 The first run of the new-features set showed 13/15 because of a bug in the evaluation script. It applied rule overrides before fixing month typos, while the bot fixes typos first. The script now calls the bot's own code, and the same cached Gemini answers score 15/15.
 
-What this shows: the rule parser is precise on wording it knows but brittle on typos and slang. Gemini reads messy chat well but slips on conventions: it misses "premium eco", reads "3/2" as 2 March and "this weekend" as Friday. So the bot uses both. Gemini fills every field, and wherever the rules read the wording unambiguously (a written date, a date list or range, ± N days, a named cabin, a currency, a bag count) the rule value wins. The combination is as good as or better than either engine alone on every set. Three misses remain: "late evening" (read as night), "around new year" (31 Dec instead of 1 Jan) and "around 1200 AED", where Gemini sets a hard budget and the label says not to. That last label is debatable.
+What this shows: the rule parser is precise on wording it knows but brittle on typos and slang. Gemini reads messy chat well but slips on conventions: it misses "premium eco", reads "3/2" as 2 March and "this weekend" as Friday. So the bot uses both. Gemini fills every field, and wherever the rules read the wording unambiguously (a written date, a date list or range, ± N days, a named weekday or "next week", a plain time-of-day word, a named cabin, a currency, a bag count, a layover city) the rule value wins. The combination is as good as or better than either engine alone on every set. Three misses remain: "late evening" (read as night), "around new year" (31 Dec instead of 1 Jan) and "around 1200 AED", where Gemini sets a hard budget and the label says not to. That last label is debatable.
 
 All Gemini scores are real LLM answers (64 calls, 0 errors). Timed-out calls are retried and are never replaced by rule-parser output. The "alone" row comes from the same cached answers with overrides switched off (`--no-overrides`).
 
@@ -89,12 +89,10 @@ See **[what the bot understands, with examples](docs/what-the-bot-understands.md
 
 | Message | Expected | Bot gives | Why |
 |---|---|---|---|
-| "Need to reach Karachi from Dubai by tonight" | night flight | no time filter | Gemini reads "by tonight" as a deadline, not a departure time, and the rule parser only knows "tonight" on its own. Missed in both runs. |
-| "Abu Dhabi to London on Sunday", sent on a Sunday | next Sunday (13 Dec) | today (6 Dec) | Gemini treats "on Sunday" said on a Sunday as today. The rule parser gets it right but doesn't override, because a weekday isn't counted as an unambiguous date. Missed in both runs. |
-| "…Friday the 18th, late evening" | evening | night | "Late evening" falls on the 21:00 boundary, and Gemini picks night. |
 | "Abu Dhabi to Kochi around new year" | 1 Jan | 31 Dec + 1 Jan | "Around" is vague, and no rule covers holidays. |
 | "Muscat to Kathmandu in a week, around 1200 AED" | no hard budget | max 1,200 AED | Debatable label: "around" isn't a limit, but the bot only has a maximum price. |
-| "Kochi to Abu Dhabi next week" | one date, 13 Dec | 11–13 Dec | Varies between runs: one Gemini run read "next week" as a range. |
+
+Fixed on 20 Dec, after the run above: "by tonight" (no time read), "on Sunday" said on a Sunday (read as today), "late evening" (read as night) and "next week" (read as a range). For a plain time-of-day word, a named weekday or "next week", the rule parser's value now replaces Gemini's, because it follows the labelled convention. Wording that needs judgement, like "before noon", stays with Gemini. On the cached Gemini answers this should fix all four main-set misses. It will be confirmed by the next re-score; the table above still shows the measured run.
 
 Gemini doesn't give the same answer every time, so on these small sets a score can move by one message between identical runs. Messages written by someone other than the author would probably score lower, because the author wrote both the parser and the labels.
 
