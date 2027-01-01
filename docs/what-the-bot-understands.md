@@ -52,6 +52,20 @@ Every result list ends with the filters in use, e.g. *"Filters applied: afternoo
 
 If something is missing, it asks: "I want to fly to Delhi" → *"Where are you flying from?"* → "Abu Dhabi" → *"What date?"* → "tomorrow" → results. If nothing matches, it says which filter to drop ("Dropping the time of day filter gives 4 options. Reply *any time*").
 
+## Open-ended requests (flight deals)
+
+| You send | What happens |
+|---|---|
+| "beach weekend from Dubai in February", "anywhere in Europe under 1500 AED", "somewhere warm in january" | Checks 6 fitting places and shows the cheapest trip to each, with the usual price |
+| "Dubai to Tokyo in March", "cheapest time to fly Dubai to Delhi" | Checks up to 6 departure dates spread over the period |
+| "Dubai to London 5 feb returning 12 feb for 2 adults" | Round-trip prices for both travellers |
+| "one way", "3 passengers", "business class", "1 stop max", "no indigo", "under 1200", "flight under 6 hours", "any price" | Changes one limit and keeps the rest |
+| "in March", "for 5 days", "mountains instead", "from Delhi" | Changes the dates, the trip length, the idea or the departure city |
+| "more", "cheapest first", "shortest first", "show filters", "clear filters" | Next places or dates, another order, the filter panel |
+| "2" | Opens that deal, with buttons for other dates and for all flights that day |
+
+Trips are round trip unless you say "one way", and a week long unless you give a length. "Eid" and "Diwali" aren't known dates: the bot says so and looks at the next few weeks.
+
 ## 3. Where Gemini helps (rules fail, Gemini gets it right)
 
 | Message | Rules | Gemini |
@@ -73,7 +87,6 @@ Misspelt months next to a day number or after "in / till / from" ("5th febrari",
 
 | Message | Expected | What happened |
 |---|---|---|
-| "somewhere warm in january" | (no destination) | a month, not a date; the bot asks where you're flying from |
 | "frm dubaii to bangalor 20 dec" while Gemini was busy (503) | DXB → BLR | rule fallback found only the date, so the bot asked for the route |
 
 **Rule parser only (no key, or Gemini down):** typos ("Mumbay"), holidays ("Christmas", "new year"), "15.12", "before noon".
@@ -82,9 +95,6 @@ Misspelt months next to a day number or after "in / till / from" ("5th febrari",
 
 | Message | What happens |
 |---|---|
-| "dubai to london and back, 2 adults" | Searches one-way for 1 adult; return and passengers ignored |
 | "Dubai to Mumbai after 6pm friday" | Exact times aren't supported; no time filter applied (use "evening") |
 | "Dubai to Mumbai on Lufthansa" | Airlines outside the 8 above are ignored, so all airlines are shown |
 | "under 500 yen" | Unsupported currency: budget not applied, and the reply says so |
-
-Return trips and passenger count are the most useful features to add next.

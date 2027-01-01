@@ -53,6 +53,25 @@ def parse_results_html(html: str) -> list[dict]:
     and crashes on rows without a price, so we read both the "best flights"
     block (payload[2]) and payload[3], and skip rows we can't parse.
     """
+    payload = _payload(html)
+    return _rows(payload) if payload else []
+
+
+def parse_usual_price(html: str) -> float | None:
+    """Google's usual price for this trip, from its price insight; None when it gives none.
+
+    payload[5] = [_, [_, lowest now], [_, usual], [_, usual - lowest], [_, typical low], [_, typical high], ...].
+    The positions were read from live pages on 1 Jan 2027, so they are cross-checked against each other."""
+    try:
+        insight = (_payload(html) or [])[5]
+        now, usual, gap, low, high = (insight[i][1] for i in range(1, 6))
+        return float(usual) if usual > 0 and abs(usual - now - gap) <= 2 and low <= high else None
+    except (IndexError, TypeError, KeyError):
+        return None
+
+
+def _payload(html: str) -> list | None:
+    """The decoded `ds:1` data, or None when Google says there are no results."""
     marker = html.find('class="ds:1"')
     if marker < 0:
         low = html[:20000].lower()
@@ -65,8 +84,11 @@ def parse_results_html(html: str) -> list[dict]:
     body = script.split("data:", 1)[1]
     body = body[: body.rindex(",")]
     if body.rstrip().endswith("errorHasStatus: true"):
-        return []
-    payload = json.loads(body)
+        return None
+    return json.loads(body)
+
+
+def _rows(payload: list) -> list[dict]:
     rows, seen = [], set()
     # payload[11]: [[airline code, name, official baggage-policy URL], ...]
     baggage = {}
@@ -162,6 +184,36 @@ class GoogleFlightsProvider:
             flights = self._rendered_fallback(origin, destination, day, cabin)
         self._cache.put(key, flights)
         return flights
+
+    def fetch_trip(self, origin, destination, day: date, back: date | None, cabin=Cabin.economy, adults: int = 1,
+                   currency: str = "AED", max_stops=None) -> tuple[list[Flight], float | None, str]:
+        """(outbound flights, Google's usual price, link) for a one-way or round trip.
+
+        Prices are in `currency`, for all travellers and, with `back`, for the whole round trip: that is
+        how Google shows them. So Flight.price_aed holds `currency` here, not always AED."""
+        key = ("trip", origin, destination, day, back, cabin, adults, currency, max_stops)
+        if (cached := self._cache.get(key)) is not None:
+            return cached
+        try:
+            from fast_flights import FlightQuery as GFQuery, Passengers, create_query, fetch_flights_html
+        except ImportError as exc:
+            raise ProviderError("fast-flights not installed") from exc
+        legs = [GFQuery(date=day.isoformat(), from_airport=origin, to_airport=destination)]
+        if back:
+            legs.append(GFQuery(date=back.isoformat(), from_airport=destination, to_airport=origin))
+        query = create_query(flights=legs, seat=_SEAT[cabin], trip="round-trip" if back else "one-way",
+                             passengers=Passengers(adults=adults), language="en-US", currency=currency,
+                             max_stops=max_stops)
+        try:
+            html = self._get(fetch_flights_html, query)
+            flights = [self._convert(r, i, cabin, day) for i, r in enumerate(parse_results_html(html))]
+        except ProviderError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - network trouble or a changed page
+            raise ProviderError(f"{type(exc).__name__}: {exc}") from exc
+        found = (flights, parse_usual_price(html), query.url())
+        self._cache.put(key, found)
+        return found
 
     def _get(self, fetch_flights_html, query) -> str:
         with self._lock:  # be polite: requests start at least min_interval_s apart
