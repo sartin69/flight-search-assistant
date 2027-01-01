@@ -116,6 +116,7 @@ class DealPage:
     checked: str = ""            # what was looked at, for the reply
     more: bool = False           # another batch of places is available
     dates_understood: bool = True
+    over_budget: Optional[Deal] = None   # the cheapest trip that misses only the price limit
 
 
 class DealsUnavailable(ProviderError):
@@ -200,12 +201,13 @@ class SearchDeals:
     def available(self) -> bool:
         return self.flights is not None
 
-    def _places(self, req: DealRequest, middle: date) -> list[str]:
-        key = (req.idea, req.origin, middle.month, req.max_hours)
+    def _places(self, req: DealRequest, middle: date, stay: int) -> list[str]:
+        key = (req.idea, req.origin, middle.month, req.max_hours, stay <= places.SHORT_TRIP_NIGHTS, req.max_price is not None)
         if key not in self._ideas:
             found = places.suggest_with_llm(self.llm, f"{req.trip()}" + (
                 f", flight under {req.max_hours:g} hours" if req.max_hours else ""), req.origin, middle) if req.idea else []
-            found = found or places.suggest(req.idea, req.origin, middle.month, req.max_hours)
+            found = places.choose(places.suggest(req.idea, req.origin, middle.month, req.max_hours), found,
+                                  req.origin, stay, req.max_price is not None)
             if not found:
                 return []       # not remembered: the LLM may answer next time
             if len(self._ideas) > 500:
@@ -217,6 +219,8 @@ class SearchDeals:
         win = places.window(req.when, today)
         if req.one_way and win.back:      # "5-12 feb, one way": any departure day in between
             win = places.Window(win.start, win.back)
+        weekend = "weekend" in (req.when or "") and not req.length
+        stay = (win.back - win.start).days if win.back else places.nights(req.when if weekend else req.length)
         if req.destination:
             # Every day's search is separate; "more" looks at the days in between.
             days = places.departures(win, req.length, self.BATCH * (batch + 1))
@@ -226,7 +230,7 @@ class SearchDeals:
             more = len(places.departures(win, req.length, 10 ** 4)) > self.BATCH * (batch + 1)
         else:
             day = places.departures(win, req.length, 1)[0]
-            found = self._places(req, day)
+            found = self._places(req, day, stay)
             if not found:
                 raise DealsUnavailable(f"no places known for {req.idea!r}")
             jobs = [(code, day) for code in found[self.BATCH * batch:self.BATCH * (batch + 1)]]
@@ -236,8 +240,7 @@ class SearchDeals:
 
         def look(job):
             code, day = job
-            stay = timedelta(days=places.nights(req.length or req.when if "weekend" in (req.when or "") else req.length))
-            back = None if req.one_way else win.back or day + stay
+            back = None if req.one_way else win.back or day + timedelta(days=stay)
             try:
                 return self._best(req, code, day, back, 6 if req.destination and len(jobs) == 1 else 1)
             except ProviderError as exc:
@@ -248,34 +251,39 @@ class SearchDeals:
         errors = [a for a in answers if isinstance(a, ProviderError)]
         if len(errors) == len(jobs):
             raise next((e for e in errors if isinstance(e, RateLimited)), errors[0])
-        deals = [d for a in answers if not isinstance(a, ProviderError) for d in a]
+        deals = [d for a in answers if not isinstance(a, ProviderError) for d in a[0]]
+        over = [a[1] for a in answers if not isinstance(a, ProviderError) and a[1]]
         if req.destination:
             shown = f"{len(jobs)} departure date{'s' * (len(jobs) > 1)}"
         else:
             shown = f"{len(jobs)} place{'s' * (len(jobs) > 1)} ({', '.join(places.name_of(c) for c, _ in jobs)})"
-        empty = [places.name_of(code) for (code, _), a in zip(jobs, answers) if a == []]
+        empty = [places.name_of(code) for (code, _), a in zip(jobs, answers) if not isinstance(a, ProviderError) and not a[0]]
         if empty and deals and not req.destination:
             shown += f". Nothing suitable for {', '.join(empty)}"
         if errors:
             shown += f"; {len(errors)} of them didn't load"
-        return DealPage(deals, checked=shown, more=more, dates_understood=win.understood)
+        return DealPage(deals, checked=shown, more=more, dates_understood=win.understood,
+                        over_budget=min(over, key=lambda d: d.price, default=None))
 
-    def _best(self, req: DealRequest, code: str, day: date, back: Optional[date], limit: int) -> list[Deal]:
-        """The cheapest trips within the limits."""
+    def _best(self, req: DealRequest, code: str, day: date, back: Optional[date], limit: int
+              ) -> tuple[list[Deal], Optional[Deal]]:
+        """(the cheapest trips within the limits, else the cheapest one over the price limit)."""
         from app.flights.search import flies_with, time_bucket
         cabin = Cabin(req.cabin) if req.cabin else Cabin.economy
         flights, usual, link = self.flights.fetch_trip(req.origin, code, day, back, cabin, req.adults,
                                                        req.currency, req.max_stops)
         fitting = [f for f in flights
-                   if (req.max_price is None or f.price_aed <= req.max_price)
-                   and (req.max_stops is None or f.stops <= req.max_stops)
+                   if (req.max_stops is None or f.stops <= req.max_stops)
                    and (req.max_hours is None or f.duration_minutes <= req.max_hours * 60)
                    and (not req.time_of_day or time_bucket(f).value == req.time_of_day)
                    and (not req.airline or f.airline == req.airline)
                    and not (req.exclude_airlines and flies_with(f, set(req.exclude_airlines)))]
         fitting.sort(key=lambda f: (f.price_aed, f.duration_minutes))
+        if back and (back - day).days <= places.SHORT_TRIP_NIGHTS and req.max_hours is None:
+            fitting = [f for f in fitting if f.duration_minutes <= 600] or fitting   # don't spend a weekend travelling
+        affordable = [f for f in fitting if req.max_price is None or f.price_aed <= req.max_price]
         out = []
-        for f in fitting[:limit]:
+        for f in affordable[:limit] or fitting[:1]:
             later = (f.arrive.date() - f.depart.date()).days
             out.append(Deal(
                 name=places.name_of(code), country=places.country_of(code), price=f.price_aed, currency=req.currency,
@@ -283,7 +291,7 @@ class SearchDeals:
                 stops=f.stops, minutes=f.duration_minutes, from_airport=f.origin, to_airport=f.destination,
                 airline=f.airline_name, times=f"{f.depart:%H:%M}→{f.arrive:%H:%M}" + (f" (+{later})" if later > 0 else ""),
                 **compare(f.price_aed, req.currency, usual)))
-        return out
+        return (out, None) if affordable else ([], out[0] if out else None)
 
 
 class DealFinder:

@@ -396,9 +396,21 @@ class DealChat:
         except ProviderError as exc:
             return Reply(f"{RATE_LIMITED if isinstance(exc, RateLimited) else LIVE_DOWN}\n\n{link}", query=s.query)
         state.deals, state.batch, state.more = page.deals, 0, page.more
+        if not page.deals and page.more:   # nothing in the first places or dates: look at the next ones too
+            try:
+                second = self.finder.find(req, self.today(), 1)
+                over = [d for d in (page.over_budget, second.over_budget) if d]
+                page = replace(second, checked=f"{page.checked}, then {second.checked}",
+                               over_budget=min(over, key=lambda d: d.price, default=None))
+                state.deals, state.batch, state.more = page.deals, 1, page.more
+            except ProviderError:
+                pass   # the first look still stands
         note = "" if page.dates_understood else f"I couldn't tell which dates *{req.when}* means, so I looked at the next few weeks."
         if not state.deals:
             looked = f" I checked {page.checked}." if page.checked else ""
+            if d := page.over_budget:
+                looked += (f"\n\nThe cheapest over your budget is *{d.name}* for *{_money(d.price, d.currency)}*{self._saving(d)}, "
+                           f"{' · '.join(self._facts(d))}: {d.link}\n\n")
             reply = Reply(f"Nothing fits *{req.sentence()}*.{looked} Try other dates, or remove a limit.\n{link}", query=s.query)
             reply.provider, reply.buttons = page.source, self._buttons(state)
             return reply

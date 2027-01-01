@@ -215,7 +215,8 @@ def test_rate_limit_is_reported_and_partial_results_are_kept(bot, trips):
 
 def test_nothing_fits(bot):
     r = bot.handle("u", "anywhere from dubai in february under 50 aed")
-    assert not r.deals and "Nothing fits" in r.text and "I checked 6 places" in r.text
+    assert not r.deals and "Nothing fits" in r.text and "I checked 6 places" in r.text and "then 6 places" in r.text
+    assert "The cheapest over your budget is" in r.text
 
 
 def test_unclear_dates_are_admitted():
@@ -254,6 +255,8 @@ def test_llm_places_are_checked(trips):
             "choices": [{"message": {"content": '{"airports": ["KEF", "XXX", "DXB", "tos"]}'}}]})))
     page = SearchDeals(trips, LLM()).fetch(DealRequest(origin="DXB", idea="whale watching", when="in february"), TODAY)
     assert {d.to_airport for d in page.deals} == {"KEF", "TOS"}
+    weekend = SearchDeals(trips, LLM()).fetch(DealRequest(origin="DXB", idea="beach", when="in february", length="weekend"), TODAY)
+    assert all(places.flight_hours("DXB", d.to_airport) <= 5 for d in weekend.deals) and "MCT" in {d.to_airport for d in weekend.deals}
 
 
 # ---- sources -------------------------------------------------------------------
