@@ -98,6 +98,8 @@ Added on 20 Dec: leaving airlines out. "no indigo, air india" or "not emirates p
 
 Fixed on 20 Dec: "by tonight" (no time read), "on Sunday" said on a Sunday (read as today), "late evening" (read as night) and "next week" (read as a range). For a plain time-of-day word, a named weekday or "next week", the rule parser's value now replaces Gemini's, because it follows the labelled convention. Wording that needs judgement, like "before noon", stays with Gemini.
 
+Fixed on 1 Jan: a correctly typed city read as a similar, better-known one ("Jodhpur" answered as Jaipur). If the message doesn't mention Gemini's city but does name another, the named one now replaces it (`app/extraction/cities.py`). Nicknames, country names and ordinary misspellings still go by Gemini's reading.
+
 Gemini doesn't give the same answer every time, so on these small sets a score can move by one message between identical runs. Messages written by someone other than the author would probably score lower, because the author wrote both the parser and the labels.
 
 **Not supported at all:** return trips and passenger counts (every search is one-way for one adult), exact times ("after 6pm"), airlines outside the 8 known ones, and currencies without a rate (yen).
