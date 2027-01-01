@@ -8,7 +8,7 @@ from app.airports import haversine_km
 from app.deal_chat import parse
 from app.flights import places
 from app.flights.deals import DealFinder, DealRequest, SearchDeals, SerpApiDeals
-from app.flights.google import parse_usual_price
+from app.flights.google import parse_usual_range
 from app.flights.provider import ProviderError, RateLimited
 from app.models import Flight
 
@@ -16,7 +16,7 @@ TODAY = date(2027, 1, 1)
 
 
 class FakeTrips:
-    """A nonstop and a cheaper one-stop flight on every route; usual price 1,000 per traveller."""
+    """A nonstop and a cheaper one-stop flight on every route; usual price 400-900 per traveller."""
     name = "google_flights"
 
     def __init__(self, fail=()):
@@ -38,7 +38,7 @@ class FakeTrips:
                               airline_name="Emirates" if stops else "IndiGo", flight_number="X1", origin=origin,
                               destination=destination, depart=dep, arrive=dep + timedelta(hours=hours), stops=stops,
                               price_aed=round(price * factor)))
-        return out, 1000.0 * adults, f"https://www.google.com/travel/flights/search?tfs={destination}{day}"
+        return out, (400.0 * adults, 900.0 * adults), f"https://www.google.com/travel/flights/search?tfs={destination}{day}"
 
 
 @pytest.fixture
@@ -59,16 +59,16 @@ def bot(tmp_path, trips, monkeypatch):
 # ---- which messages are open-ended ------------------------------------------
 @pytest.mark.parametrize("message, sentence", [
     ("beach weekend from Dubai in February", "beach weekend in February from Dubai, round trip"),
-    ("anywhere in Europe under 1500 AED from dubai in march", "Europe in march from Dubai, round trip, under 1500 AED"),
+    ("anywhere in Europe under 1500 AED from dubai in march", "Europe in March from Dubai, round trip, under 1500 AED"),
     ("dubai to anywhere next month", "anywhere next month from Dubai, round trip"),
-    ("Dubai to Tokyo in March", "to Tokyo in March from Dubai, round trip"),
+    ("Dubai to Tokyo in March", "Dubai to Tokyo in March, round trip"),
     ("see the cherry blossoms in Japan, from Dubai for 10 days, 2 people",
      "cherry blossoms in Japan for 10 days from Dubai, round trip, 2 adults"),
     ("dubai to london 5 feb returning 12 feb, business class",
-     "to London 5 feb returning 12 feb from Dubai, round trip, business class"),
+     "Dubai to London 5 Feb returning 12 Feb, round trip, business class"),
     ("city trip from dubai in april flight under 5 hours 1 stop max no indigo",
      None),
-    ("any deals from dubai to bali in june, one way", "to Bali in june from Dubai, one way"),
+    ("any deals from dubai to bali in june, one way", "Dubai to Bali in June, one way"),
 ])
 def test_open_requests_start_a_deal_search(bot, message, sentence):
     bot.handle("u", message)
@@ -112,9 +112,11 @@ def test_asks_where_from_then_shows_deals(bot, trips):
 
 def test_deals_are_marked_and_come_first(bot):
     r = bot.handle("u", "anywhere from dubai in february")
-    marked = [d.is_deal for d in r.deals]
+    marked = [bool(d.badge) for d in r.deals]
     assert marked == sorted(marked, reverse=True) and marked[0]
-    assert f"{r.deals[0].percent_off}% less than the usual 1,000 AED" in r.text
+    assert "(below the usual price, usually 400-900 AED)" in r.text
+    high = bot.handle("u", "city break in seoul from dubai in february")
+    assert not high.deals[0].badge and "None of these is below" in high.text
 
 
 def test_refining_keeps_the_rest_of_the_request(bot):
@@ -260,11 +262,11 @@ def _html(insight):
     return f'<script class="ds:1" nonce="">AF_initDataCallback({{key: \'ds:1\', data:{json.dumps([None] * 5 + [insight])}, sideChannel: {{}}}});</script>'
 
 
-def test_usual_price():
+def test_usual_range():
     live = [4, [None, 2350], [None, 2015], [None, -335], [None, 1950], [None, 2450], 1]   # DXB-LHR, 1 Jan 2027
-    assert parse_usual_price(_html(live)) == 2015
-    assert parse_usual_price(_html([4, [None, 2350], [None, 2015], [None, 99], [None, 1950], [None, 2450]])) is None
-    assert parse_usual_price(_html(None)) is None
+    assert parse_usual_range(_html(live)) == (1950, 2450)
+    assert parse_usual_range(_html([4, [None, 2350], [None, 2015], [None, 99], [None, 2450], [None, 1950]])) is None
+    assert parse_usual_range(_html(None)) is None
 
 
 def test_serpapi_source(monkeypatch):
@@ -279,8 +281,8 @@ def test_serpapi_source(monkeypatch):
         return httpx.Response(200, json={"deals": [deal, {**deal, "price": 900}, {"name": "broken"}]})
     monkeypatch.setattr(httpx, "get", get)
     page = SerpApiDeals().fetch(DealRequest(origin="DXB", idea="beach", when="in february", max_price=700, max_stops=0), TODAY)
-    assert [(d.price, d.percent_off, d.is_deal) for d in page.deals] == [(600, 40, True)]
-    assert seen["stops"] == 1 and seen["max_price"] == 700 and "beach in february" in seen["query"]
+    assert [(d.price, d.percent_off, d.badge) for d in page.deals] == [(600, 40, "40% less than usual")]
+    assert seen["stops"] == 1 and seen["max_price"] == 700 and "beach in February" in seen["query"]
 
 
 def test_finder_falls_back_and_caches(trips, monkeypatch):
@@ -296,3 +298,26 @@ def test_finder_falls_back_and_caches(trips, monkeypatch):
     n = len(trips.calls)
     finder.find(req, TODAY)
     assert len(trips.calls) == n
+
+
+@pytest.mark.parametrize("pages, tries, error", [
+    (["<html>odd page</html>", "ok"], 2, None), (["<html>odd</html>"] * 3, 2, ProviderError),
+    (["<html>unusual traffic</html>", "ok"], 1, RateLimited)])
+def test_an_odd_page_is_tried_once_more_but_a_block_is_not(monkeypatch, pages, tries, error):
+    from app.flights.google import GoogleFlightsProvider
+    provider, seen = GoogleFlightsProvider(min_interval_s=0), []
+    provider.retry_after_s = 0
+    ok = _html([4, [None, 2350], [None, 2015], [None, -335], [None, 1950], [None, 2450]])
+
+    def get(fetch, query):
+        seen.append(1)
+        page = pages[len(seen) - 1]
+        return ok if page == "ok" else page
+    monkeypatch.setattr(provider, "_get", get)
+    args = ("DXB", "LHR", date(2027, 2, 5), date(2027, 2, 12))
+    if error:
+        with pytest.raises(error):
+            provider.fetch_trip(*args)
+    else:
+        assert provider.fetch_trip(*args)[1] == (1950, 2450)
+    assert len(seen) == tries

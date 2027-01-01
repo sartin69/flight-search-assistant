@@ -45,8 +45,8 @@ function deals(j,meta){const parts=j.reply.split('\n\n'),first=+(j.reply.match(/
   j.deals.forEach((d,i)=>{const c=el('div','deal'),top=el('div','top');
     top.append(el('b','',d.name),el('span','price',d.currency+' '+money(d.price)));c.append(top);
     if(d.country)c.append(el('div','sub',d.country));
-    if(d.percent_off>=20)c.append(el('span','badge',d.percent_off+'% less than usual'));
-    if(d.usual_price)c.append(el('div','sub','Usual price '+d.currency+' '+money(d.usual_price)));
+    if(d.badge)c.append(el('span','badge',d.badge));
+    if(d.usual)c.append(el('div','sub',d.usual));
     c.append(el('div','sub',day(d.depart)+(d.return_date?' – '+day(d.return_date):'')+(d.times?', '+d.times:'')));
     c.append(el('div','sub',[d.stops==null?'':d.stops?d.stops+(d.stops>1?' stops':' stop'):'Nonstop',
       d.minutes?Math.floor(d.minutes/60)+' hr '+d.minutes%60+' min':'',d.from_airport+'–'+d.to_airport].filter(Boolean).join(' · ')));

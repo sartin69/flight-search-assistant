@@ -57,16 +57,16 @@ def parse_results_html(html: str) -> list[dict]:
     return _rows(payload) if payload else []
 
 
-def parse_usual_price(html: str) -> float | None:
-    """Google's usual price for this trip, from its price insight; None when it gives none.
+def parse_usual_range(html: str) -> tuple[float, float] | None:
+    """What this trip usually costs (low, high), from Google's price insight; None when it gives none.
 
-    payload[5] = [_, [_, lowest now], [_, usual], [_, usual - lowest], [_, typical low], [_, typical high], ...].
-    The positions were read from live pages on 1 Jan 2027, so they are cross-checked against each other."""
+    payload[5] = [_, [_, lowest now], [_, ?], [_, ?], [_, usual low], [_, usual high], ...]. The positions were read
+    from live pages on 1 Jan 2027. [2] isn't used: for one trip it was 545 where the page called 737 "typical"."""
     try:
         insight = (_payload(html) or [])[5]
-        now, usual, gap, low, high = (insight[i][1] for i in range(1, 6))
-        return float(usual) if usual > 0 and abs(usual - now - gap) <= 2 and low <= high else None
-    except (IndexError, TypeError, KeyError):
+        now, low, high = (float(insight[i][1]) for i in (1, 4, 5))
+        return (low, high) if 0 < low <= high and now > 0 else None
+    except (IndexError, TypeError, KeyError, ValueError):
         return None
 
 
@@ -148,6 +148,7 @@ def merge_rows(first: list[dict], second: list[dict]) -> list[dict]:
 
 class GoogleFlightsProvider:
     name = "google_flights"
+    retry_after_s = 2.0
 
     def __init__(self, proxy: str | None = None, min_interval_s: float = 1.0):
         self.proxy = proxy or os.getenv("GOOGLE_FLIGHTS_PROXY") or None
@@ -186,8 +187,8 @@ class GoogleFlightsProvider:
         return flights
 
     def fetch_trip(self, origin, destination, day: date, back: date | None, cabin=Cabin.economy, adults: int = 1,
-                   currency: str = "AED", max_stops=None) -> tuple[list[Flight], float | None, str]:
-        """(outbound flights, Google's usual price, link) for a one-way or round trip.
+                   currency: str = "AED", max_stops=None) -> tuple[list[Flight], tuple[float, float] | None, str]:
+        """(outbound flights, Google's usual price range, link) for a one-way or round trip.
 
         Prices are in `currency`, for all travellers and, with `back`, for the whole round trip: that is
         how Google shows them. So Flight.price_aed holds `currency` here, not always AED."""
@@ -204,14 +205,19 @@ class GoogleFlightsProvider:
         query = create_query(flights=legs, seat=_SEAT[cabin], trip="round-trip" if back else "one-way",
                              passengers=Passengers(adults=adults), language="en-US", currency=currency,
                              max_stops=max_stops)
-        try:
-            html = self._get(fetch_flights_html, query)
-            flights = [self._convert(r, i, cabin, day) for i, r in enumerate(parse_results_html(html))]
-        except ProviderError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - network trouble or a changed page
-            raise ProviderError(f"{type(exc).__name__}: {exc}") from exc
-        found = (flights, parse_usual_price(html), query.url())
+        for attempt in (1, 2):   # Google now and then sends a page without results; the next try is fine
+            try:
+                html = self._get(fetch_flights_html, query)
+                flights = [self._convert(r, i, cabin, day) for i, r in enumerate(parse_results_html(html))]
+                break
+            except RateLimited:
+                raise            # asking again would only make it worse
+            except Exception as exc:  # noqa: BLE001 - network trouble or an odd page
+                if attempt == 2:
+                    raise exc if isinstance(exc, ProviderError) else ProviderError(f"{type(exc).__name__}: {exc}") from exc
+                log.info("trip page %s-%s unreadable, trying once more: %s", origin, destination, exc)
+                time.sleep(self.retry_after_s)
+        found = (flights, parse_usual_range(html), query.url())
         self._cache.put(key, found)
         return found
 

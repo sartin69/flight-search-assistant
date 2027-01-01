@@ -424,7 +424,7 @@ class DealChat:
         return Reply("I found nothing more for this search. Try other dates or a looser limit.", buttons=self._buttons(state))
 
     _KEYS = {"price": lambda d: d.price, "time": lambda d: (d.minutes or 10 ** 6, d.price),
-             "deal": lambda d: (-(d.percent_off or 0) if d.is_deal else 0, d.price)}
+             "deal": lambda d: (not d.badge, -(d.percent_off or 0) if d.badge else 0, d.price)}
 
     def _order(self, state: DealState) -> None:
         state.deals.sort(key=self._KEYS[state.sort])
@@ -442,22 +442,29 @@ class DealChat:
             lines.append(f"*{i}. {d.name}*" + (f", {d.country}" if d.country else "") +
                          f" · *{_money(d.price, d.currency)}*" + self._saving(d))
             lines.append("    " + " · ".join(self._facts(d)))
+        hints = ["*one way*" if not req.one_way else "*round trip*"] + ["*nonstop only*"] * (req.max_stops != 0) + \
+            ["*in May*"] + ["*more*"] * self._has_more(state)
         lines.append("")
         if page and page.checked:
             lines.append(f"I checked {page.checked}.")
         lines += [f"Prices are {'one way' if req.one_way else 'round trip'}" +
                   (f" for all {req.adults} travellers." if req.adults > 1 else "."),
+                  *(["None of these is below its usual price. Other dates may be cheaper: open one and tap *Other dates*."
+                     if not req.destination else "None of these is below the usual price."]
+                    if state.sort == "deal" and not start and any(d.usual for d in chunk) and not any(d.badge for d in chunk) else []),
                   f"Reply {'*1*' if state.shown == 1 else f'*1-{state.shown}*'} to open one, or change the search: "
-                  "*nonstop only*, *under 800*, *in March*, *more*."]
+                  + ", ".join(hints) + "."]
         return Reply("\n".join(lines), query=s.query, buttons=self._buttons(state), deals=chunk,
                      provider=page.source if page else None)
 
     @staticmethod
+    def _has_more(state: DealState) -> bool:
+        return state.shown < len(state.deals) or (state.more and state.batch < 3)
+
+    @staticmethod
     def _saving(d: Deal) -> str:
-        if not d.usual_price:
-            return ""
-        usual = _money(d.usual_price, d.currency)
-        return f" ({d.percent_off}% less than the usual {usual})" if d.is_deal else f" (usual price {usual})"
+        text = ", ".join(x for x in (d.badge, d.usual) if x)
+        return f" ({text})" if text else ""
 
     @staticmethod
     def _facts(d: Deal, route: bool = True) -> list[str]:
@@ -495,7 +502,7 @@ class DealChat:
     @staticmethod
     def _buttons(state: DealState) -> list:
         req, rows = state.request, []
-        if state.shown < len(state.deals) or (state.more and state.batch < 3):
+        if DealChat._has_more(state):
             rows.append([("More options", "more")])
         rows.append([("Round trip", "round trip") if req.one_way else ("One way", "one way"),
                      ("Any stops", "any stops") if req.max_stops == 0 else ("Nonstop only", "nonstop only")])

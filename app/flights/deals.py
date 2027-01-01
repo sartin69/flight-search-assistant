@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -22,6 +23,7 @@ from urllib.parse import urlencode
 import httpx
 
 from app.airports import AIRLINES
+from app.extraction import rules
 from app.flights import places
 from app.flights.provider import ProviderError, RateLimited
 from app.models import Cabin
@@ -52,11 +54,13 @@ class DealRequest:
 
     def trip(self) -> str:
         where = f"to {places.name_of(self.destination)}" if self.destination else self.idea or "anywhere"
-        return " ".join(p for p in (where, self.length, self.when) if p)
+        when = re.sub(rf"\b({'|'.join(rules.MONTHS)})\b", lambda m: m[0].capitalize(), self.when or "")
+        return " ".join(p for p in (where, self.length, when) if p)
 
     def sentence(self) -> str:
         """The whole request in plain words, for the reply, SerpApi and the link to Google's page."""
-        parts = [f"{self.trip()} from {places.name_of(self.origin)}", "one way" if self.one_way else "round trip"]
+        home = places.name_of(self.origin)
+        parts = [f"{home} {self.trip()}" if self.destination else f"{self.trip()} from {home}", "one way" if self.one_way else "round trip"]
         if self.adults > 1:
             parts.append(f"{self.adults} adults")
         if self.max_stops is not None:
@@ -94,18 +98,15 @@ class Deal:
     link: str
     country: str = ""
     return_date: Optional[date] = None
-    usual_price: Optional[float] = None
-    percent_off: Optional[int] = None   # below the usual price; negative = dearer than usual
+    percent_off: Optional[int] = None   # below the usual price, when one usual price is known (SerpApi)
+    badge: str = ""                 # "40% less than usual" / "below the usual price"; "" = an ordinary fare
+    usual: str = ""                 # "usually 650-900 AED"
     stops: Optional[int] = None
     minutes: Optional[int] = None       # outbound flight
     from_airport: str = ""
     to_airport: str = ""
     airline: str = ""
     times: str = ""                 # outbound, "09:40→14:20"
-
-    @property
-    def is_deal(self) -> bool:
-        return (self.percent_off or 0) >= BADGE_PERCENT
 
 
 @dataclass
@@ -121,8 +122,17 @@ class DealsUnavailable(ProviderError):
     """The idea can't be turned into places to search."""
 
 
-def percent_below(price: float, usual: Optional[float]) -> Optional[int]:
-    return round((usual - price) / usual * 100) if usual else None
+def compare(price: float, currency: str, usual) -> dict:
+    """The Deal fields that say how a fare compares with `usual`: one price, a (low, high) range, or None."""
+    if not usual:
+        return {}
+    if isinstance(usual, tuple):
+        low, high = usual
+        return {"usual": f"usually {low:,.0f}-{high:,.0f} {currency}",
+                "badge": "below the usual price" if price < low else ""}
+    off = round((usual - price) / usual * 100)
+    return {"usual": f"usually {usual:,.0f} {currency}", "percent_off": off,
+            "badge": f"{off}% less than usual" if off >= BADGE_PERCENT else ""}
 
 
 class SerpApiDeals:
@@ -163,11 +173,11 @@ class SerpApiDeals:
                 usual = float(d["average_price"]) if d.get("average_price") else None
                 deal = Deal(
                     name=d["name"], country=d.get("country") or "", price=float(d["price"]), currency=req.currency,
-                    link=d.get("flight_link") or req.url(), usual_price=usual,
-                    percent_off=percent_below(float(d["price"]), usual), depart=date.fromisoformat(d["outbound_date"]),
+                    link=d.get("flight_link") or req.url(), depart=date.fromisoformat(d["outbound_date"]),
                     return_date=date.fromisoformat(d["return_date"]) if d.get("return_date") else None,
                     stops=d.get("stops"), minutes=d.get("flight_duration"), airline=d.get("airline") or "",
-                    from_airport=d.get("departure_airport_code") or "", to_airport=d.get("arrival_airport_code") or "")
+                    from_airport=d.get("departure_airport_code") or "", to_airport=d.get("arrival_airport_code") or "",
+                    **compare(float(d["price"]), req.currency, usual))
             except (KeyError, TypeError, ValueError):
                 continue
             # SerpApi can go over max_duration when nothing else fits; the other limits are checked too.
@@ -243,6 +253,9 @@ class SearchDeals:
             shown = f"{len(jobs)} departure date{'s' * (len(jobs) > 1)}"
         else:
             shown = f"{len(jobs)} place{'s' * (len(jobs) > 1)} ({', '.join(places.name_of(c) for c, _ in jobs)})"
+        empty = [places.name_of(code) for (code, _), a in zip(jobs, answers) if a == []]
+        if empty and deals and not req.destination:
+            shown += f". Nothing suitable for {', '.join(empty)}"
         if errors:
             shown += f"; {len(errors)} of them didn't load"
         return DealPage(deals, checked=shown, more=more, dates_understood=win.understood)
@@ -266,9 +279,10 @@ class SearchDeals:
             later = (f.arrive.date() - f.depart.date()).days
             out.append(Deal(
                 name=places.name_of(code), country=places.country_of(code), price=f.price_aed, currency=req.currency,
-                depart=day, return_date=back, link=link, usual_price=usual, percent_off=percent_below(f.price_aed, usual),
+                depart=day, return_date=back, link=link,
                 stops=f.stops, minutes=f.duration_minutes, from_airport=f.origin, to_airport=f.destination,
-                airline=f.airline_name, times=f"{f.depart:%H:%M}→{f.arrive:%H:%M}" + (f" (+{later})" if later > 0 else "")))
+                airline=f.airline_name, times=f"{f.depart:%H:%M}→{f.arrive:%H:%M}" + (f" (+{later})" if later > 0 else ""),
+                **compare(f.price_aed, req.currency, usual)))
         return out
 
 
