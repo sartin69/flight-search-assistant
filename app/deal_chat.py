@@ -396,7 +396,7 @@ class DealChat:
         except ProviderError as exc:
             return Reply(f"{RATE_LIMITED if isinstance(exc, RateLimited) else LIVE_DOWN}\n\n{link}", query=s.query)
         state.deals, state.batch, state.more = page.deals, 0, page.more
-        if not page.deals and page.more:   # nothing in the first places or dates: look at the next ones too
+        if not page.deals and page.more and not page.limited:   # nothing in the first places or dates: look at the next ones too
             try:
                 second = self.finder.find(req, self.today(), 1)
                 over = [d for d in (page.over_budget, second.over_budget) if d]

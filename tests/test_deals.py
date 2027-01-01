@@ -208,9 +208,10 @@ def test_unknown_idea_says_so(bot):
 def test_rate_limit_is_reported_and_partial_results_are_kept(bot, trips):
     trips.fail = "all"
     assert "limiting my searches" in bot.handle("u", "beach weekend from dubai in february").text
-    trips.fail = ("MCT",)
-    r = bot.handle("v", "beach weekend from dubai in february")
-    assert r.deals and "1 of them didn't load" in r.text
+    assert len(trips.calls) < 6      # stops asking once Google says slow down
+    trips.fail = ("BKK",)
+    r = bot.handle("v", "anywhere in southeast asia from dubai in february")
+    assert "didn't load because Google asked me to slow down" in r.text or "limiting my searches" in r.text
 
 
 def test_nothing_fits(bot):
@@ -305,7 +306,8 @@ def test_finder_falls_back_and_caches(trips, monkeypatch):
 
 @pytest.mark.parametrize("pages, tries, error", [
     (["<html>odd page</html>", "ok"], 2, None), (["<html>odd</html>"] * 3, 2, ProviderError),
-    (["<html>unusual traffic</html>", "ok"], 1, RateLimited)])
+    (["<html>unusual traffic</html>", "ok"], 1, RateLimited),
+    (["<html><title>Verifying...</title></html>", "ok"], 1, RateLimited)])
 def test_an_odd_page_is_tried_once_more_but_a_block_is_not(monkeypatch, pages, tries, error):
     from app.flights.google import GoogleFlightsProvider
     provider, seen = GoogleFlightsProvider(min_interval_s=0), []

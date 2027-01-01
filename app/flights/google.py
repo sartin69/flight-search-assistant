@@ -76,7 +76,7 @@ def _payload(html: str) -> list | None:
     if marker < 0:
         low = html[:20000].lower()
         if any(sign in low for sign in ("unusual traffic", "/sorry/", "too many requests",
-                                        "verifying your request")):
+                                        "verifying your request", "<title>verifying", "sgsync")):
             raise RateLimited("Google is limiting requests (unusual-traffic page)")
         raise ProviderError("results data not found (consent page or layout change?)")
     start = html.index(">", marker) + 1

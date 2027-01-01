@@ -58,7 +58,7 @@ Like [Google Flight Deals](https://www.google.com/travel/flights/deals), the bot
 2. `app/flights/places.py` turns the idea into places. A built-in list of about 90 places with themes, regions and seasons is combined with airports suggested by the LLM, when Gemini, Groq or another OpenAI-compatible one is configured. Weekends keep to flights of about 5 hours or less, and a budget puts nearby places first.
 3. `app/flights/deals.py` looks up live Google Flights prices for 6 places on one date, or for up to 6 dates when the destination is fixed. If nothing fits, it checks the next 6 and shows the cheapest trip over budget. *More* checks further ones. Each price is shown with the usual price range Google gives for that trip, and a fare below that range is marked.
 
-It checks far fewer places and dates than Google does, so it can miss a better fare, and each reply says what it checked. Google's own Flight Deals page isn't read, because Google answers the bot's browser with its "unusual traffic" page and the bot doesn't try to get past that. With a `SERPAPI_API_KEY`, the bot uses Google's real Flight Deals results through SerpApi instead (1 search per request).
+It checks far fewer places and dates than Google does, so it can miss a better fare, and each reply says what it checked. When Google shows its "Verifying" page, the bot stops asking, shows what it has and says so, which can leave a reply with fewer places. Google's own Flight Deals page isn't read, because Google answers the bot's browser with its "unusual traffic" page and the bot doesn't try to get past that. With a `SERPAPI_API_KEY`, the bot uses Google's real Flight Deals results through SerpApi instead (1 search per request).
 
 ## Results
 

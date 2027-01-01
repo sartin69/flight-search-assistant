@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -116,6 +117,7 @@ class DealPage:
     checked: str = ""            # what was looked at, for the reply
     more: bool = False           # another batch of places is available
     dates_understood: bool = True
+    limited: bool = False        # Google asked us to slow down part-way
     over_budget: Optional[Deal] = None   # the cheapest trip that misses only the price limit
 
 
@@ -238,12 +240,18 @@ class SearchDeals:
         if not jobs:
             return DealPage([])
 
+        slow_down = threading.Event()   # once Google shows its check page, the lookups not yet sent are dropped
+
         def look(job):
             code, day = job
+            if slow_down.is_set():
+                return RateLimited("skipped after Google's check page")
             back = None if req.one_way else win.back or day + timedelta(days=stay)
             try:
                 return self._best(req, code, day, back, 6 if req.destination and len(jobs) == 1 else 1)
             except ProviderError as exc:
+                if isinstance(exc, RateLimited):
+                    slow_down.set()
                 return exc
 
         with ThreadPoolExecutor(max_workers=4) as pool:
@@ -261,8 +269,8 @@ class SearchDeals:
         if empty and deals and not req.destination:
             shown += f". Nothing suitable for {', '.join(empty)}"
         if errors:
-            shown += f"; {len(errors)} of them didn't load"
-        return DealPage(deals, checked=shown, more=more, dates_understood=win.understood,
+            shown += f"; {len(errors)} of them didn't load" + (" because Google asked me to slow down" if slow_down.is_set() else "")
+        return DealPage(deals, checked=shown, more=more, dates_understood=win.understood, limited=slow_down.is_set(),
                         over_budget=min(over, key=lambda d: d.price, default=None))
 
     def _best(self, req: DealRequest, code: str, day: date, back: Optional[date], limit: int
@@ -321,7 +329,8 @@ class DealFinder:
                 raise ProviderError("no deal source is set up")
             raise next((e for e in errors if isinstance(e, RateLimited)), errors[-1])
         self._cache = {k: v for k, v in self._cache.items() if time.time() - v[0] < self.ttl}
-        self._cache[key] = (time.time(), page)
+        if not page.limited:   # a part answer isn't kept: the next try may be complete
+            self._cache[key] = (time.time(), page)
         return replace(page, deals=list(page.deals))
 
 
