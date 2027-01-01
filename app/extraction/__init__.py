@@ -11,6 +11,7 @@ from datetime import date
 from typing import Optional
 
 from app.extraction import rules
+from app.extraction.cities import correct_cities
 from app.models import FlightQuery
 
 log = logging.getLogger(__name__)
@@ -20,7 +21,7 @@ def apply_overrides(llm_query: FlightQuery, rule_result: rules.RuleExtraction) -
     """Best of both: on wording the rules read unambiguously (a written date
     like 12/1, a date list or range, +/- N days, a named cabin, a currency
     symbol or code, a bag count) the rule value replaces the LLM's.
-    Everything else (cities, vague phrasing) stays with the LLM."""
+    Everything else (vague phrasing, which city is which) stays with the LLM."""
     if not rule_result.explicit:
         return llm_query
     data = llm_query.model_dump()
@@ -90,13 +91,13 @@ _COMMON_WORDS = {"marry", "match", "maybe", "many", "mary", "jury", "junk", "jum
 
 def combine(llm_query: FlightQuery, message: str, today: date) -> FlightQuery:
     """What the bot does with an LLM answer: rule overrides on unambiguous wording, read from the
-    message after month typos are fixed, and no date override when a month word is too garbled
-    to read. The evaluation calls this too, so its scores match the bot."""
+    message after month typos are fixed, no date override when a month word is too garbled to read,
+    and a city the message doesn't mention replaced by the one it does (Jodhpur, not Jaipur). The evaluation calls this too, so its scores match the bot."""
     message = fix_month_typos(message)
     rule_result = rules.extract(message, today)
     if unclear_month_words(message):
         rule_result.explicit -= set(FlightQuery.DATE_FIELDS)
-    return apply_overrides(llm_query, rule_result)
+    return correct_cities(apply_overrides(llm_query, rule_result), rule_result.query, message)
 
 
 class Extractor:

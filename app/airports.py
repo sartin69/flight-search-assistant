@@ -84,7 +84,12 @@ PRIMARY = {
 # Country/region names people use as destinations.
 EXTRA_ALIASES = {"maldives": "MLE", "bali": "DPS", "nyc": "JFK", "la": None, "dc": None,
                  "heathrow": "LHR", "gatwick": "LGW", "stansted": "STN", "jfk": "JFK",
-                 "newark": "EWR", "dubai world central": "DWC", "al maktoum": "DWC"}
+                 "newark": "EWR", "dubai world central": "DWC", "al maktoum": "DWC",
+                 # Cities the airport data spells differently or files under another name.
+                 "nagpur": "NAG", "dammam": "DMM", "madinah": "MED", "vizag": "VTZ", "visakhapatnam": "VTZ",
+                 "trichy": "TRZ", "tiruchirappalli": "TRZ", "hubli": "HBX", "belgaum": "IXG", "prayagraj": "IXD"}
+# City names the airport data gets wrong, as shown to the customer.
+CITY_NAMES = {"NAG": "Nagpur", "DMM": "Dammam", "VTZ": "Visakhapatnam"}
 
 HUBS = {"EK": "DXB", "FZ": "DXB", "EY": "AUH", "G9": "SHJ", "QR": "DOH", "AI": "DEL", "6E": "BOM", "IX": "COK"}
 
@@ -109,7 +114,7 @@ def _load_world() -> dict[str, dict]:
         name = a.get("name") or ""
         if len(code) != 3 or not a.get("city") or any(w in name.lower() for w in _SKIP_NAMES):
             continue
-        airports[code] = {"city": a["city"], "country": a["country"], "name": name,
+        airports[code] = {"city": CITY_NAMES.get(code, a["city"]), "country": a["country"], "name": name,
                           "lat": a.get("lat"), "lon": a.get("lon"), "tz": a.get("tz"), "aliases": []}
     for code, info in CORE_AIRPORTS.items():
         airports.setdefault(code, {"name": info["city"], "lat": None, "lon": None})
