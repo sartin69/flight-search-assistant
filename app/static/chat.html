@@ -12,11 +12,20 @@
   .btns{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
   .btns button{background:#fff;color:#075e54;border:1px solid #075e54;padding:6px 12px;cursor:pointer;font:inherit;font-size:14px}
   .btns button:hover{background:#e7f3f1}
+  .deals{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:6px 0}
+  .deal{background:#fff;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:3px}
+  .deal .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .deal .price{font-weight:600;white-space:nowrap}
+  .deal .sub{font-size:13px;color:#54656f}
+  .deal .badge{background:#137333;color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;align-self:flex-start}
+  .deal .act{margin-top:auto;padding-top:6px;display:flex;gap:12px;font-size:14px}
+  .deal .act button{background:none;color:#075e54;padding:0;font:inherit;text-decoration:underline;cursor:pointer}
+  .deal a{color:#075e54}
   form{display:flex;gap:8px;padding:10px;background:#f0f2f5}
   input{flex:1;padding:10px;border:0;border-radius:20px}button{border:0;border-radius:20px;padding:0 16px;background:#075e54;color:#fff}
 </style></head>
 <body><main><header>Flight Search Assistant (web demo)</header><div id="log"></div>
-<form id="f"><input id="t" autocomplete="off" placeholder="Dubai to Mumbai next Friday, under 900 AED, morning, direct"><button>Send</button></form></main>
+<form id="f"><input id="t" autocomplete="off" placeholder="When, where and how do you want to travel?" aria-label="Your message"><button>Send</button></form></main>
 <script>
 const log=document.getElementById('log'),f=document.getElementById('f'),t=document.getElementById('t');
 const uid='web-'+Math.random().toString(36).slice(2,8);
@@ -28,14 +37,35 @@ function fmt(s){return s.split(/(https?:\/\/\S+)/g).map((part,i)=> i%2
   : esc(part).replace(/\*(.+?)\*/g,'<b>$1</b>').replace(/_(.+?)_/g,'<i>$1</i>')).join('')}
 function add(text,cls,meta){const d=document.createElement('div');d.className='m '+cls;d.innerHTML=fmt(text)+
   (meta?'<div class="meta">'+esc(meta)+'</div>':'');log.appendChild(d);log.scrollTop=log.scrollHeight}
+// Deal cards: the reply's text lists the same deals for Telegram; here each one is a card.
+const day=s=>new Date(s+'T00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;return e};
+function deals(j,meta){const parts=j.reply.split('\n\n'),first=+(j.reply.match(/^\*(\d+)\. /m)||[0,1])[1];
+  add(parts[0],'b');const grid=el('div','deals'),money=n=>Math.round(n).toLocaleString('en-US');
+  j.deals.forEach((d,i)=>{const c=el('div','deal'),top=el('div','top');
+    top.append(el('b','',d.name),el('span','price',d.currency+' '+money(d.price)));c.append(top);
+    if(d.country)c.append(el('div','sub',d.country));
+    if(d.badge)c.append(el('span','badge',d.badge));
+    if(d.usual)c.append(el('div','sub',d.usual));
+    c.append(el('div','sub',day(d.depart)+(d.return_date?' – '+day(d.return_date):'')+(d.times?', '+d.times:'')));
+    c.append(el('div','sub',[d.stops==null?'':d.stops?d.stops+(d.stops>1?' stops':' stop'):'Nonstop',
+      d.minutes?Math.floor(d.minutes/60)+' hr '+d.minutes%60+' min':'',d.from_airport+'–'+d.to_airport].filter(Boolean).join(' · ')));
+    if(d.airline)c.append(el('div','sub',d.airline));
+    const act=el('div','act'),n=String(first+i),more=el('button','','Details');more.type='button';more.onclick=()=>send(n,d.name);
+    if(/^https:\/\//.test(d.link)){const a=el('a','','See flights');a.href=d.link;a.target='_blank';a.rel='noopener';act.append(a)}
+    act.append(more);c.append(act);grid.append(c)});
+  log.append(grid);add(parts.slice(2).join('\n\n'),'b',meta)}
 // Filter buttons (Filters, + Morning, − Direct only...): a tap sends the button's message.
 function buttons(rows){if(!rows||!rows.length)return;const box=document.createElement('div');box.className='btns';
   rows.flat().forEach(([label,msg])=>{const b=document.createElement('button');b.type='button';b.textContent=label;
     b.onclick=()=>send(msg,label);box.appendChild(b)});log.appendChild(box);log.scrollTop=log.scrollHeight}
 async function send(msg,shown){add(shown||msg,'u');
   const r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,message:msg})});
-  const j=await r.json();add(j.reply,'b',[j.extractor&&('parser: '+j.extractor),j.provider&&('data: '+j.provider),j.lead&&('lead saved: '+j.lead.crm)].filter(Boolean).join(' · '));
+  const j=await r.json();const meta=[j.extractor&&('parser: '+j.extractor),j.provider&&('data: '+j.provider),j.lead&&('lead saved: '+j.lead.crm)].filter(Boolean).join(' · ');
+  if(j.deals&&j.deals.length)deals(j,meta);else add(j.reply,'b',meta);
   buttons(j.buttons)}
 f.onsubmit=e=>{e.preventDefault();const msg=t.value.trim();if(!msg)return;t.value='';send(msg)};
-add('Hi! Tell me the flight you\'re looking for.','b');
+add('Hi! Tell me the flight you\'re looking for, or just an idea of a trip.','b');
+buttons([['Beach weekend from Dubai in February','Anywhere in Europe under 1500 AED from Dubai in March','Dubai to Mumbai next Friday, direct']
+  .map(x=>[x,x])]);
 </script></body></html>

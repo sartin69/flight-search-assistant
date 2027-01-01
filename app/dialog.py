@@ -13,8 +13,10 @@ from typing import Callable, Optional
 
 from app.airports import nearby_big_airports, AIRLINES, city_index, city_name, place_label
 from app.crm.base import CRM, Lead
+from app.deal_chat import DealChat, DealState
 from app.extraction import Extractor
 from app.flights.currency import supported
+from app.flights.deals import build_finder
 from app.flights.details import format_details
 from app.flights.links import google_flights_url, skyscanner_url
 from app.flights.split import find_split_trips
@@ -24,8 +26,8 @@ from app.models import Cabin, FlightQuery, FlightResult, TimeOfDay
 
 QUESTIONS = {
     "origin": "Where are you flying from?",
-    "destination": "Where would you like to fly to?",
-    "depart_date": "What date do you want to fly? (e.g. next Friday, 20 Dec)",
+    "destination": "Where would you like to fly to? Say *anywhere* for the best deals.",
+    "depart_date": "What date do you want to fly? (e.g. next Friday, 20 Dec) You can also say a month or *any time* to see the best deals.",
 }
 LIVE_DOWN = ("I couldn't reach live flight data just now, so I can't show you real options. "
              "Please try again in a minute. I never show made-up flights.")
@@ -35,7 +37,8 @@ RATE_LIMITED = ("Google is limiting my searches right now because there were too
                 "Please wait about a minute and send your message again. I never show made-up flights.")
 BUCKETS = [TimeOfDay.morning, TimeOfDay.afternoon, TimeOfDay.evening, TimeOfDay.night]
 GREETING = ("Hi! Tell me the flight you're looking for, e.g. *Dubai to Mumbai next Friday, "
-            "under 900 AED, morning, direct only*. I'll find matching options and links to book them.")
+            "under 900 AED, morning, direct only*. I'll find matching options and links to book them.\n"
+            "No fixed plan? Try *beach weekend from Dubai in February* or *anywhere in Europe under 1500 AED*.")
 
 
 @dataclass
@@ -49,6 +52,7 @@ class Session:
     # The date(s) the user last asked for. "after 2 days" counts from here, so
     # "26 dec" -> "day after" -> "after 2 days" gives 28 Dec, not 29.
     anchor: Optional[tuple] = None
+    deal: Optional[DealState] = None   # an open-ended deals search is in progress (deal_chat.py)
 
 
 @dataclass
@@ -61,6 +65,7 @@ class Reply:
     provider: Optional[str] = None
     # Tap-to-send buttons, rows of (label, message the tap sends). Telegram and the web chat show them.
     buttons: list = field(default_factory=list)
+    deals: list = field(default_factory=list)   # flight deals, shown as cards in the web chat
 
 
 def _hm(minutes: int) -> str:
@@ -168,13 +173,16 @@ def _is(text: str, pattern: str) -> bool:
 
 class Assistant:
     def __init__(self, extractor: Extractor, provider: FlightProvider, crm: CRM,
-                 today: Callable[[], date] = date.today):
+                 today: Callable[[], date] = date.today, deals: Optional[DealChat] = None):
         self.extractor, self.provider, self.crm, self.today = extractor, provider, crm, today
+        self.deals = deals or DealChat(build_finder(provider, getattr(extractor, "llm", None)), lambda: self.today())
         self.sessions: dict[str, Session] = {}
 
     # ---- entry point -------------------------------------------------------
     def handle(self, user_id: str, message: str) -> Reply:
         s = self.sessions.setdefault(user_id, Session())
+        if (reply := self.deals.handle(s, message)) is not None:
+            return reply
         text = fix_typos(message.strip().lower())
 
         one = re.search(r"\b(?:drop|remove|clear|reset|delete|cancel|no)\s+(?:the\s+|my\s+)?([a-z ]+?)\s+filter\b", text)

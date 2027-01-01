@@ -50,6 +50,16 @@ Telegram and the browser chat are the live channels. The code also has WhatsApp 
    *Separate tickets* (off by default, one date at a time) also searches origin → hub and hub → destination for up to 3 hubs on the way and shows a pair of separate tickets only when it beats the cheapest normal ticket, with a warning that a missed connection isn't protected.
 5. **Details and capture.** Replying `1`-`3` shows that flight: each leg with times, aircraft and legroom, layovers, total trip and time in the air, a link to Google's page for that exact flight (every website's price), the airline's official baggage page (from Google) and fare/refund page (hand-checked list for 8 airlines). With `SERPAPI_API_KEY` set it adds the cheapest website with its link, bags on that fare, refund notes and Google's low/typical/high price check (2 SerpApi searches per pick). It also saves a lead: a HubSpot contact and deal, or a local JSON line if HubSpot isn't set up.
 
+## Flight deals for open-ended requests
+
+Like [Google Flight Deals](https://www.google.com/travel/flights/deals), the bot also takes a request with no fixed destination or date: *"beach weekend from Dubai in February"*, *"anywhere in Europe under 1500 AED in March"*, *"Dubai to Tokyo in March"*, *"Dubai to London 5 Feb returning 12 Feb for 2 adults"*.
+
+1. `app/deal_chat.py` spots these requests and reads the limits: one way or round trip, travellers, cabin, stops, airlines, price, time of day and flight time. Follow-ups such as *nonstop only*, *under 800*, *in March* or *mountains instead* change one thing and keep the rest. Exact one-way searches still go through the normal flow.
+2. `app/flights/places.py` turns the idea into places. A built-in list of about 90 places with themes, regions and seasons is combined with airports suggested by the LLM, when Gemini, Groq or another OpenAI-compatible one is configured. Weekends keep to flights of about 5 hours or less, and a budget puts nearby places first.
+3. `app/flights/deals.py` looks up live Google Flights prices for 6 places on one date, or for up to 6 dates when the destination is fixed. If nothing fits, it checks the next 6 and shows the cheapest trip over budget. *More* checks further ones. Each price is shown with the usual price range Google gives for that trip, and a fare below that range is marked.
+
+It checks far fewer places and dates than Google does, so it can miss a better fare, and each reply says what it checked. When Google shows its "Verifying" page, the bot stops asking, shows what it has and says so, which can leave a reply with fewer places. Google's own Flight Deals page isn't read, because Google answers the bot's browser with its "unusual traffic" page and the bot doesn't try to get past that. With a `SERPAPI_API_KEY`, the bot uses Google's real Flight Deals results through SerpApi instead (1 search per request).
+
 ## Results
 
 Extraction accuracy is measured on four hand-labelled sets, 13 fields per message (the 13th, the layover city, was added on 19 Dec) ([eval/RESULTS.md](eval/RESULTS.md) has the full table and every miss):
@@ -100,7 +110,7 @@ Fixed on 20 Dec: "by tonight" (no time read), "on Sunday" said on a Sunday (read
 
 Gemini doesn't give the same answer every time, so on these small sets a score can move by one message between identical runs. Messages written by someone other than the author would probably score lower, because the author wrote both the parser and the labels.
 
-**Not supported at all:** return trips and passenger counts (every search is one-way for one adult), exact times ("after 6pm"), airlines outside the 8 known ones, and currencies without a rate (yen).
+**Not supported at all:** children and infants, multi-city trips, exact times ("after 6pm"), airlines outside the 8 known ones, and currencies without a rate (yen).
 
 **Live flight results:**
 
@@ -205,6 +215,9 @@ app/
   extraction/rules.py   offline parser
   extraction/llm.py     Groq / Gemini / OpenAI-compatible and Claude extractors
   flights/google.py     Google Flights (fast-flights) and SerpApi providers
+  deal_chat.py          open-ended requests: limits, follow-ups, deal replies
+  flights/deals.py      deal sources (own search, SerpApi) and the usual-price comparison
+  flights/places.py     trip ideas to airports, loose dates to days
   flights/search.py     filtering, ranking, currency conversion, links
   crm/                  local JSONL and HubSpot lead capture
 eval/                   labelled queries, runner, RESULTS.md
@@ -215,7 +228,7 @@ tests/                  pytest suite (offline, fake flights in fake_flights.py)
 ## Limitations
 
 - Currency conversion uses fixed demo rates.
-- Searches are one-way for one adult. Return trips and passenger counts aren't parsed yet.
+- Return trips and passenger counts work in the deals flow only. They show the cheapest outbound flights with the round-trip price; you choose the return flight on Google. "for 2 people" with a layover city or checked bags is still priced for one adult.
 - Sessions are kept in memory, so run a single worker or move them to Redis.
 - Airports come from the MIT-licensed [airportsdata](https://pypi.org/project/airportsdata/) package: about 7,600 airports worldwide with IATA codes, searchable by city name, airport name or code. When a city has several airports, the main one is picked from a curated list (London → LHR, New York → JFK) or by name. One-word city names that are also English words, such as Nice, Page or Orange, are only matched when capitalised or after "from" or "to".
 - Checked bags: the request is passed to Google Flights, but Google doesn't show bag fees for every airline. When it can't confirm, the reply tells the user to check the airline's fare options.

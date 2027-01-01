@@ -19,6 +19,7 @@ from app.flights.provider import ProviderError
 from app.crm.base import get_crm
 from app.dialog import Assistant
 from app.extraction import Extractor
+from app.flights.deals import Deal
 from app.flights.search import search
 from app.models import FlightQuery, FlightResult
 from app import meta_whatsapp, telegram
@@ -54,6 +55,7 @@ class ChatOut(BaseModel):
     extractor: str | None = None
     provider: str | None = None
     buttons: list[list[tuple[str, str]]] = []
+    deals: list[Deal] = []
 
 
 class ExtractIn(BaseModel):
@@ -71,7 +73,7 @@ def health():
 def chat(body: ChatIn):
     r = assistant.handle(body.user_id, body.message)
     return ChatOut(reply=r.text, query=r.query, results=r.results, lead=r.lead,
-                   extractor=r.extractor, provider=r.provider, buttons=r.buttons)
+                   extractor=r.extractor, provider=r.provider, buttons=r.buttons, deals=r.deals)
 
 
 @app.post("/extract")
